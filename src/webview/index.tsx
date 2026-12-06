@@ -20,6 +20,9 @@ const App: React.FC = () => {
     resetSettings,
     diagnosticResults,
     runDiagnostics,
+    mcpServers,
+    refreshMcpServers,
+    broadcastToTeam,
     completeOnboarding,
     setLayoutMode,
     setSessionMode,
@@ -70,11 +73,16 @@ const App: React.FC = () => {
       />
       <GridContainer
         layoutMode={state.layoutMode}
+        sessionMode={state.sessionMode}
+        teamConfig={state.teamConfig}
         agents={state.agents}
         slotKeys={state.panelSlots}
         availableModels={availableModels}
+        mcpServers={mcpServers}
+        onRefreshMcp={refreshMcpServers}
         onSwitchSlot={switchAgentSlot}
         onSendMessage={sendMessageToAgent}
+        onBroadcastTeam={broadcastToTeam}
         onSelectModel={setAgentModel}
         onSelectPermissions={setAgentPermissions}
         onForkSession={forkSession}

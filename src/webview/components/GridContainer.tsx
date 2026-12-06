@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import { PanelGroup, Panel } from 'react-resizable-panels';
-import { AgentConfig, LayoutMode } from '../types/workbench';
+import { AgentConfig, DiscoveredMcpServer, LayoutMode, SessionMode, TeamConfig } from '../types/workbench';
 import { AgentCard } from './AgentCard';
 import { ResizeHandle } from './ResizeHandle';
 import { Plus } from 'lucide-react';
 
 interface GridContainerProps {
   layoutMode: LayoutMode;
+  sessionMode?: SessionMode;
+  teamConfig?: TeamConfig;
   agents: AgentConfig[];
   slotKeys: string[];
   availableModels?: string[];
+  mcpServers?: DiscoveredMcpServer[];
+  onRefreshMcp?: () => void;
   onSwitchSlot: (slotIndex: number, newAgentKey: string) => void;
   onSendMessage: (agentId: string, text: string, attachments?: any[]) => void;
+  onBroadcastTeam?: (text: string) => void;
   onSelectModel: (agentId: string, model: string) => void;
   onSelectPermissions: (agentId: string, mode: string) => void;
   onForkSession: (agentId: string) => void;
@@ -28,11 +33,16 @@ interface GridContainerProps {
 
 export const GridContainer: React.FC<GridContainerProps> = ({
   layoutMode,
+  sessionMode,
+  teamConfig,
   agents,
   slotKeys,
   availableModels,
+  mcpServers,
+  onRefreshMcp,
   onSwitchSlot,
   onSendMessage,
+  onBroadcastTeam,
   onSelectModel,
   onSelectPermissions,
   onForkSession,
@@ -94,12 +104,17 @@ export const GridContainer: React.FC<GridContainerProps> = ({
           agent={agent}
           allAgents={allAgentsList}
           availableModels={availableModels}
+          mcpServers={mcpServers}
+          onRefreshMcp={onRefreshMcp}
+          sessionMode={sessionMode}
+          teamConfig={teamConfig}
           slotIndex={slotIdx}
           totalSlots={slotKeys.length}
           isFocused={focusedSlot === slotIdx}
           onFocus={() => setFocusedSlot(slotIdx)}
           onSwitchAgent={(newKey) => onSwitchSlot(slotIdx, newKey)}
           onSendMessage={(text, attachments) => onSendMessage(agent.id, text, attachments)}
+          onBroadcastTeam={onBroadcastTeam}
           onSelectModel={(model) => onSelectModel(agent.id, model)}
           onSelectPermissions={(mode) => onSelectPermissions(agent.id, mode)}
           onFork={() => onForkSession(agent.id)}

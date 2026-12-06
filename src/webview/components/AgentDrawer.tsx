@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
-import { AgentConfig } from '../types/workbench.js';
-import { X, Folder, ChevronRight, ChevronDown, Clock, Calendar, Settings, ExternalLink, MessageSquare, Activity, Globe, Puzzle, LayoutGrid, CheckSquare } from 'lucide-react';
+import { AgentConfig, DiscoveredMcpServer } from '../types/workbench.js';
+import { X, Folder, ChevronRight, ChevronDown, Clock, Calendar, Settings, ExternalLink, MessageSquare, Activity, Globe, Puzzle, LayoutGrid, CheckSquare, RefreshCw } from 'lucide-react';
 
 interface AgentDrawerProps {
   agent: AgentConfig;
@@ -8,6 +8,8 @@ interface AgentDrawerProps {
   onClose: () => void;
   onSelectSession: (sessionId: string) => void;
   onOpenNativeApp: () => void;
+  mcpServers?: DiscoveredMcpServer[];
+  onRefreshMcp?: () => void;
 }
 
 const DRAWER_TABS = [
@@ -72,6 +74,8 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
   onClose,
   onSelectSession,
   onOpenNativeApp,
+  mcpServers = [],
+  onRefreshMcp,
 }) => {
   const [activeTab, setActiveTab] = useState('sessions');
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({ 'proj-1': true });
@@ -250,35 +254,49 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
 
           {activeTab === 'portals' && (
             <div className="drawer-section">
-              <div className="section-title">
-                <Globe size={12} />
-                <span>Connected Portals & MCPs</span>
+              <div className="section-title" style={{ justifyContent: 'space-between' }}>
+                <span style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                  <Globe size={12} />
+                  <span>Connected Portals & MCPs ({mcpServers.length})</span>
+                </span>
+                {onRefreshMcp && (
+                  <button
+                    type="button"
+                    className="drawer-refresh-btn"
+                    onClick={onRefreshMcp}
+                    title="Refresh MCP server discovery"
+                  >
+                    <RefreshCw size={11} />
+                  </button>
+                )}
               </div>
               <div className="portal-list">
-                <div className="portal-item active">
-                  <span className="portal-dot online" />
-                  <div className="portal-info">
-                    <span className="portal-name">nah-bridge</span>
-                    <span className="portal-desc">Ecosystem discovery (stdio)</span>
+                {mcpServers.length === 0 ? (
+                  <div className="portal-item">
+                    <span className="portal-dot" />
+                    <div className="portal-info">
+                      <span className="portal-name">No MCP servers detected</span>
+                      <span className="portal-desc">
+                        Add servers in ~/.cursor/mcp.json, ~/.vscode/mcp.json, or .mcp.json
+                      </span>
+                    </div>
                   </div>
-                  <span className="portal-status-badge">Connected</span>
-                </div>
-                <div className="portal-item active">
-                  <span className="portal-dot online" />
-                  <div className="portal-info">
-                    <span className="portal-name">mcp-gateway</span>
-                    <span className="portal-desc">100+ on-demand tools</span>
-                  </div>
-                  <span className="portal-status-badge">Connected</span>
-                </div>
-                <div className="portal-item active">
-                  <span className="portal-dot online" />
-                  <div className="portal-info">
-                    <span className="portal-name">nah-nexus</span>
-                    <span className="portal-desc">AES-128 secret vault</span>
-                  </div>
-                  <span className="portal-status-badge">Connected</span>
-                </div>
+                ) : (
+                  mcpServers.map((srv) => (
+                    <div key={srv.name} className={`portal-item ${srv.enabled ? 'active' : ''}`}>
+                      <span className={`portal-dot ${srv.enabled ? 'online' : ''}`} />
+                      <div className="portal-info">
+                        <span className="portal-name">{srv.name}</span>
+                        <span className="portal-desc">
+                          {srv.description || `${srv.transport} · ${srv.source}`}
+                        </span>
+                      </div>
+                      <span className="portal-status-badge">
+                        {srv.isCapabilityBroker ? 'Broker' : srv.enabled ? 'Configured' : 'Disabled'}
+                      </span>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}

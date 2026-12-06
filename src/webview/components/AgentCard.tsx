@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AgentConfig } from '../types/workbench';
+import { AgentConfig, DiscoveredMcpServer, SessionMode, TeamConfig } from '../types/workbench';
 import { AgentHeader } from './AgentHeader';
 import { AgentChatView } from './AgentChatView';
 import { AgentDrawer } from './AgentDrawer';
@@ -8,12 +8,17 @@ interface AgentCardProps {
   agent: AgentConfig;
   allAgents: { key: string; name: string; runtime: string }[];
   availableModels?: string[];
+  mcpServers?: DiscoveredMcpServer[];
+  onRefreshMcp?: () => void;
+  sessionMode?: SessionMode;
+  teamConfig?: TeamConfig;
   slotIndex?: number;
   totalSlots?: number;
   isFocused?: boolean;
   onFocus?: () => void;
   onSwitchAgent?: (newAgentKey: string) => void;
   onSendMessage: (text: string, attachments?: any[]) => void;
+  onBroadcastTeam?: (text: string) => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork: () => void;
@@ -31,12 +36,17 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   agent,
   allAgents,
   availableModels,
+  mcpServers,
+  onRefreshMcp,
+  sessionMode,
+  teamConfig,
   slotIndex,
   totalSlots,
   isFocused,
   onFocus,
   onSwitchAgent,
   onSendMessage,
+  onBroadcastTeam,
   onSelectModel,
   onSelectPermissions,
   onFork,
@@ -59,6 +69,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
       <AgentHeader
         agent={agent}
         allAgents={allAgents}
+        sessionMode={sessionMode}
+        teamConfig={teamConfig}
         slotIndex={slotIndex}
         totalSlots={totalSlots}
         onToggleDrawer={() => setDrawerOpen(true)}
@@ -75,8 +87,12 @@ export const AgentCard: React.FC<AgentCardProps> = ({
       />
       <AgentChatView
         agent={agent}
+        allAgents={allAgents}
         availableModels={availableModels}
+        sessionMode={sessionMode}
+        teamConfig={teamConfig}
         onSendMessage={onSendMessage}
+        onBroadcastTeam={onBroadcastTeam}
         onSelectModel={onSelectModel}
         onSelectPermissions={onSelectPermissions}
         onFork={onFork}
@@ -85,6 +101,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
         agent={agent}
         isOpen={drawerOpen}
         onClose={() => setDrawerOpen(false)}
+        mcpServers={mcpServers}
+        onRefreshMcp={onRefreshMcp}
         onSelectSession={(sessionId) => {
           console.log('Selected session:', sessionId);
           setDrawerOpen(false);

@@ -1,5 +1,5 @@
 import React, { useState, useRef } from 'react';
-import { AgentConfig } from '../types/workbench';
+import { AgentConfig, SessionMode, TeamConfig } from '../types/workbench';
 import {
   IconDraggable,
   IconMenu,
@@ -14,6 +14,8 @@ import { useClickOutside } from '../hooks/useClickOutside';
 interface AgentHeaderProps {
   agent: AgentConfig;
   allAgents: { key: string; name: string; runtime: string }[];
+  sessionMode?: SessionMode;
+  teamConfig?: TeamConfig;
   slotIndex?: number;
   totalSlots?: number;
   onToggleDrawer: () => void;
@@ -32,6 +34,8 @@ interface AgentHeaderProps {
 export const AgentHeader: React.FC<AgentHeaderProps> = ({
   agent,
   allAgents,
+  sessionMode,
+  teamConfig,
   slotIndex,
   totalSlots,
   onToggleDrawer,
@@ -59,6 +63,12 @@ export const AgentHeader: React.FC<AgentHeaderProps> = ({
   useClickOutside(optionsMenuRef, () => setShowOptionsMenu(false), showOptionsMenu);
 
   const displayName = agent.name.charAt(0).toUpperCase() + agent.name.slice(1);
+  const isTeamMode = sessionMode === 'team';
+  const isTeamLead = isTeamMode && (teamConfig?.leadId === agent.id || teamConfig?.leadId === agent.key);
+  const isTeamMember =
+    isTeamMode &&
+    !isTeamLead &&
+    (teamConfig?.agentIds?.includes(agent.id) || teamConfig?.agentIds?.includes(agent.key));
 
   return (
     <header className="agent-session-top-header" data-node-id="2086:9398" data-name="session-top-header">
@@ -111,6 +121,8 @@ export const AgentHeader: React.FC<AgentHeaderProps> = ({
             title="Switch agent in this panel"
           >
             <span className="dropdown-label-text">{displayName}</span>
+            {isTeamLead && <span className="team-role-badge lead">LEAD</span>}
+            {isTeamMember && <span className="team-role-badge">TEAM</span>}
             <IconArrowDownS size={18} color="#F5FCFF" />
           </button>
 

@@ -49,7 +49,7 @@ export interface GatewayBridgeSettings {
   omniRouteUrl: string;
   companionPort: number;
   autoStartCompanion: boolean;
-  enableNahBridge: boolean;
+  enableMcpDiscovery: boolean;
   gatewayToken?: string;
   reconnectIntervalMs: number;
 }
@@ -122,7 +122,7 @@ export const DEFAULT_SETTINGS: AgentoSettings = {
     omniRouteUrl: 'http://localhost:20128',
     companionPort: 4545,
     autoStartCompanion: true,
-    enableNahBridge: true,
+    enableMcpDiscovery: true,
     gatewayToken: '',
     reconnectIntervalMs: 5000,
   },

@@ -41,6 +41,27 @@ export interface ProviderTestResult {
   models?: string[];
 }
 
+export interface TeamExecutionContext {
+  leadKey: string;
+  memberKeys: string[];
+  projectFolder: string;
+}
+
+export interface DelegationEvent {
+  from: string;
+  to: string;
+  task: string;
+  reply?: string;
+  tokens?: number;
+  latencyMs?: number;
+  status: 'running' | 'done' | 'error';
+}
+
+export interface ExecuteMessageOptions {
+  teamContext?: TeamExecutionContext;
+  onDelegation?: (event: DelegationEvent) => void;
+}
+
 export interface AgentExecutionResult {
   content: string;
   thinking?: string;
@@ -361,7 +382,8 @@ export class AgentBackend {
     agentKey: string,
     prompt: string,
     modelName?: string,
-    depth: number = 0
+    depth: number = 0,
+    options?: ExecuteMessageOptions
   ): Promise<AgentExecutionResult> {
     const startTime = Date.now();
     const cleanKey = agentKey.replace('agent-', '');
@@ -376,7 +398,18 @@ export class AgentBackend {
       astro: 'You are Astro, Context-Aware Ideation Partner & AI Systems Architect on Hermes Gateway for notahuman. You ideate on architectures, design roadmaps, and explore technical paradigms with creative velocity for the CEO (human). You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message.',
     };
 
-    const systemPrompt = personas[cleanKey] || `You are ${cleanKey}, an active agent in the notahuman ecosystem. You have access to agento_send_message to communicate with peer agents.`;
+    let systemPrompt = personas[cleanKey] || `You are ${cleanKey}, an active agent in the notahuman ecosystem. You have access to agento_send_message to communicate with peer agents.`;
+
+    if (options?.teamContext) {
+      const { leadKey, memberKeys, projectFolder } = options.teamContext;
+      const cleanLead = leadKey.replace('agent-', '');
+      const memberTags = memberKeys.map((k) => `@${k.replace('agent-', '')}`).join(', ');
+      if (cleanKey === cleanLead) {
+        systemPrompt += `\n\n[TEAM MODE — LEAD]: You are currently acting as TEAM LEAD in Agento Team Mode for project '${projectFolder}'. Active team members: ${memberTags}. Decompose the user's goal, delegate subtasks to relevant teammates using agento_send_message(recipient, task), and synthesize their responses into a unified result.`;
+      } else {
+        systemPrompt += `\n\n[TEAM MODE — MEMBER]: You are collaborating in Agento Team Mode for project '${projectFolder}' under Team Lead @${cleanLead}. Active team: ${memberTags}.`;
+      }
+    }
 
     // Normalize effective model first so it can be passed to CLI or API
     let effectiveModel = modelName?.trim();
@@ -425,11 +458,11 @@ export class AgentBackend {
         this.providerConfig.type !== 'omniroute' &&
         (this.providerConfig.apiKey || this.providerConfig.type === 'ollama' || this.providerConfig.type === 'lmstudio')
       ) {
-        return this.queryOpenAICompatible(this.providerConfig, cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth);
+        return this.queryOpenAICompatible(this.providerConfig, cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
       }
     }
 
-    return this.queryOmniRoute(cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth);
+    return this.queryOmniRoute(cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
   }
 
   private getDefaultModelForAgent(key: string): string {
@@ -544,13 +577,122 @@ export class AgentBackend {
     return result.length > 0 ? result : raw.trim();
   }
 
+  private async handleToolCallsLoop(
+    url: string,
+    headers: Record<string, string>,
+    model: string,
+    maxTokens: number,
+    agentKey: string,
+    systemPrompt: string,
+    prompt: string,
+    choiceMessage: any,
+    depth: number,
+    startTime: number,
+    options?: ExecuteMessageOptions
+  ): Promise<AgentExecutionResult | null> {
+    const executedToolCalls: { name: string; status: 'running' | 'done' | 'error'; summary?: string }[] = [];
+    const followUpMessages: any[] = [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: prompt },
+      choiceMessage,
+    ];
+
+    for (const tc of choiceMessage.tool_calls) {
+      if (tc.function?.name === 'agento_send_message') {
+        try {
+          const args = JSON.parse(tc.function.arguments || '{}');
+          const targetAgent = args.recipient?.toLowerCase()?.replace('@', '') || 'omo';
+          const subTask = args.task || 'Please provide status update.';
+          executedToolCalls.push({
+            name: `Delegated to @${targetAgent}`,
+            status: 'running',
+            summary: subTask.slice(0, 60),
+          });
+          options?.onDelegation?.({ from: agentKey, to: targetAgent, task: subTask, status: 'running' });
+
+          const subResult = await this.executeMessage(targetAgent, subTask, undefined, depth + 1, options);
+
+          executedToolCalls[executedToolCalls.length - 1].status = 'done';
+          executedToolCalls[executedToolCalls.length - 1].summary = `Completed: ${subResult.content.slice(0, 70)}...`;
+          options?.onDelegation?.({
+            from: agentKey,
+            to: targetAgent,
+            task: subTask,
+            reply: subResult.content,
+            tokens: subResult.tokens,
+            latencyMs: subResult.latencyMs,
+            status: 'done',
+          });
+
+          followUpMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            content: `Response from @${targetAgent}: ${subResult.content}`,
+          });
+        } catch (err: any) {
+          executedToolCalls.push({
+            name: 'Delegation Error',
+            status: 'error',
+            summary: err.message?.slice(0, 60),
+          });
+          followUpMessages.push({
+            role: 'tool',
+            tool_call_id: tc.id,
+            content: `Error communicating with agent: ${err.message}`,
+          });
+        }
+      } else if (tc.function?.name === 'agento_list_agents') {
+        const roster = this.discoverAgents().map((a) => `@${a.key}: ${a.name} (${a.role})`);
+        executedToolCalls.push({
+          name: 'List Workbench Agents',
+          status: 'done',
+          summary: `${roster.length} agents discovered`,
+        });
+        followUpMessages.push({
+          role: 'tool',
+          tool_call_id: tc.id,
+          content: JSON.stringify(roster),
+        });
+      }
+    }
+
+    try {
+      const synthResp = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({
+          model,
+          messages: followUpMessages,
+          max_tokens: maxTokens,
+        }),
+      });
+
+      if (synthResp.ok) {
+        const synthData = (await synthResp.json()) as any;
+        const synthChoice = synthData.choices?.[0];
+        const synthContent = synthChoice?.message?.content || choiceMessage?.content;
+        return {
+          content: synthContent,
+          thinking: `Orchestrated cross-agent delegation loop with ${executedToolCalls.length} tool invocation(s).`,
+          toolCalls: executedToolCalls,
+          tokens: synthData.usage?.total_tokens || 350,
+          latencyMs: Date.now() - startTime,
+        };
+      }
+    } catch (synthErr) {
+      console.warn('[AgentBackend] Tool synthesis turn failed:', synthErr);
+    }
+    return null;
+  }
+
   private async queryOmniRoute(
     agentKey: string,
     systemPrompt: string,
     prompt: string,
     model: string,
     startTime: number,
-    depth: number = 0
+    depth: number = 0,
+    options?: ExecuteMessageOptions
   ): Promise<AgentExecutionResult> {
     const key = this.loadOmniRouteKey();
     const url = `${this.omniRouteBaseUrl}/v1/chat/completions`;
@@ -598,87 +740,20 @@ export class AgentBackend {
 
         // Handle Tool Calls (A2A / Function Calling)
         if (choice?.message?.tool_calls && choice.message.tool_calls.length > 0 && depth < 3) {
-          const executedToolCalls: { name: string; status: 'running' | 'done' | 'error'; summary?: string }[] = [];
-          const followUpMessages: any[] = [
-            { role: 'system', content: systemPrompt },
-            { role: 'user', content: prompt },
+          const synthResult = await this.handleToolCallsLoop(
+            url,
+            { 'Content-Type': 'application/json', ...(key ? { Authorization: `Bearer ${key}` } : {}) },
+            currentModel,
+            2048,
+            agentKey,
+            systemPrompt,
+            prompt,
             choice.message,
-          ];
-
-          for (const tc of choice.message.tool_calls) {
-            if (tc.function?.name === 'agento_send_message') {
-              try {
-                const args = JSON.parse(tc.function.arguments || '{}');
-                const targetAgent = args.recipient?.toLowerCase()?.replace('@', '') || 'omo';
-                const subTask = args.task || 'Please provide status update.';
-                executedToolCalls.push({
-                  name: `Delegated to @${targetAgent}`,
-                  status: 'running',
-                  summary: subTask.slice(0, 60),
-                });
-
-                const subResult = await this.executeMessage(targetAgent, subTask, undefined, depth + 1);
-
-                executedToolCalls[executedToolCalls.length - 1].status = 'done';
-                executedToolCalls[executedToolCalls.length - 1].summary = `Completed: ${subResult.content.slice(0, 70)}...`;
-
-                followUpMessages.push({
-                  role: 'tool',
-                  tool_call_id: tc.id,
-                  content: `Response from @${targetAgent}: ${subResult.content}`,
-                });
-              } catch (err: any) {
-                followUpMessages.push({
-                  role: 'tool',
-                  tool_call_id: tc.id,
-                  content: `Error communicating with agent: ${err.message}`,
-                });
-              }
-            } else if (tc.function?.name === 'agento_list_agents') {
-              const roster = this.discoverAgents().map((a) => `@${a.key}: ${a.name} (${a.role})`);
-              executedToolCalls.push({
-                name: 'List Workbench Agents',
-                status: 'done',
-                summary: `${roster.length} agents discovered`,
-              });
-              followUpMessages.push({
-                role: 'tool',
-                tool_call_id: tc.id,
-                content: JSON.stringify(roster),
-              });
-            }
-          }
-
-          // Second turn synthesis
-          try {
-            const synthResp = await fetch(url, {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(key ? { Authorization: `Bearer ${key}` } : {}),
-              },
-              body: JSON.stringify({
-                model: currentModel,
-                messages: followUpMessages,
-                max_tokens: 2048,
-              }),
-            });
-
-            if (synthResp.ok) {
-              const synthData = (await synthResp.json()) as any;
-              const synthChoice = synthData.choices?.[0];
-              const synthContent = synthChoice?.message?.content || choice?.message?.content;
-              return {
-                content: synthContent,
-                thinking: `Orchestrated cross-agent delegation loop with ${executedToolCalls.length} tool invocation(s).`,
-                toolCalls: executedToolCalls,
-                tokens: synthData.usage?.total_tokens || 350,
-                latencyMs: Date.now() - startTime,
-              };
-            }
-          } catch (synthErr) {
-            console.warn('[AgentBackend] Tool synthesis turn failed:', synthErr);
-          }
+            depth,
+            startTime,
+            options
+          );
+          if (synthResult) return synthResult;
         }
 
         let content = choice?.message?.content || choice?.message?.reasoning_content || 'Response processed successfully.';
@@ -927,7 +1002,8 @@ export class AgentBackend {
     prompt: string,
     model: string,
     startTime: number,
-    depth: number = 0
+    depth: number = 0,
+    options?: ExecuteMessageOptions
   ): Promise<AgentExecutionResult> {
     let baseUrl = config.baseUrl || 'https://api.openai.com/v1';
     if (config.type === 'openrouter') baseUrl = 'https://openrouter.ai/api/v1';
@@ -976,86 +1052,20 @@ export class AgentBackend {
 
       // Handle Tool Calls (A2A / Function Calling)
       if (choice?.message?.tool_calls && choice.message.tool_calls.length > 0 && depth < 3) {
-        const executedToolCalls: { name: string; status: 'running' | 'done' | 'error'; summary?: string }[] = [];
-        const followUpMessages: any[] = [
-          { role: 'system', content: systemPrompt },
-          { role: 'user', content: prompt },
+        const synthResult = await this.handleToolCallsLoop(
+          url,
+          { 'Content-Type': 'application/json', ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}) },
+          targetModel,
+          1024,
+          agentKey,
+          systemPrompt,
+          prompt,
           choice.message,
-        ];
-
-        for (const tc of choice.message.tool_calls) {
-          if (tc.function?.name === 'agento_send_message') {
-            try {
-              const args = JSON.parse(tc.function.arguments || '{}');
-              const targetAgent = args.recipient?.toLowerCase()?.replace('@', '') || 'omo';
-              const subTask = args.task || 'Please provide status update.';
-              executedToolCalls.push({
-                name: `Delegated to @${targetAgent}`,
-                status: 'running',
-                summary: subTask.slice(0, 60),
-              });
-
-              const subResult = await this.executeMessage(targetAgent, subTask, undefined, depth + 1);
-
-              executedToolCalls[executedToolCalls.length - 1].status = 'done';
-              executedToolCalls[executedToolCalls.length - 1].summary = `Completed: ${subResult.content.slice(0, 70)}...`;
-
-              followUpMessages.push({
-                role: 'tool',
-                tool_call_id: tc.id,
-                content: `Response from @${targetAgent}: ${subResult.content}`,
-              });
-            } catch (err: any) {
-              followUpMessages.push({
-                role: 'tool',
-                tool_call_id: tc.id,
-                content: `Error communicating with agent: ${err.message}`,
-              });
-            }
-          } else if (tc.function?.name === 'agento_list_agents') {
-            const roster = this.discoverAgents().map((a) => `@${a.key}: ${a.name} (${a.role})`);
-            executedToolCalls.push({
-              name: 'List Workbench Agents',
-              status: 'done',
-              summary: `${roster.length} agents discovered`,
-            });
-            followUpMessages.push({
-              role: 'tool',
-              tool_call_id: tc.id,
-              content: JSON.stringify(roster),
-            });
-          }
-        }
-
-        try {
-          const synthResp = await fetch(url, {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              ...(config.apiKey ? { Authorization: `Bearer ${config.apiKey}` } : {}),
-            },
-            body: JSON.stringify({
-              model: targetModel,
-              messages: followUpMessages,
-              max_tokens: 1024,
-            }),
-          });
-
-          if (synthResp.ok) {
-            const synthData = (await synthResp.json()) as any;
-            const synthChoice = synthData.choices?.[0];
-            const synthContent = synthChoice?.message?.content || choice?.message?.content;
-            return {
-              content: synthContent,
-              thinking: `Orchestrated cross-agent delegation loop with ${executedToolCalls.length} tool invocation(s).`,
-              toolCalls: executedToolCalls,
-              tokens: synthData.usage?.total_tokens || 350,
-              latencyMs: Date.now() - startTime,
-            };
-          }
-        } catch (synthErr) {
-          console.warn('[AgentBackend] Tool synthesis turn failed:', synthErr);
-        }
+          depth,
+          startTime,
+          options
+        );
+        if (synthResult) return synthResult;
       }
 
       const content = choice?.message?.content || choice?.message?.reasoning_content || 'Response processed.';

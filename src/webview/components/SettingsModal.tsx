@@ -88,6 +88,12 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
     }
   }, [providerConfig]);
 
+  React.useEffect(() => {
+    if (isOpen && activeTab === 'diagnostics' && onRunDiagnostics) {
+      onRunDiagnostics();
+    }
+  }, [isOpen, activeTab, onRunDiagnostics]);
+
   const selectProviderPreset = (type: ProviderType) => {
     setProviderType(type);
     if (type === 'openrouter') {
@@ -696,7 +702,7 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                 <div style={{ height: '1px', background: '#1E2D3D', margin: '20px 0' }} />
 
                 <h3 className="section-title">Local Gateways & Companion Bridges</h3>
-                <p className="section-desc">Manage connections to OmniRoute, Remote Companion Bridge, and nah-bridge.</p>
+                <p className="section-desc">Manage connections to OmniRoute, Remote Companion Bridge, and local MCP server discovery.</p>
 
                 <div className="setting-group">
                   <label className="setting-label">OmniRoute Model Gateway Endpoint</label>
@@ -750,17 +756,17 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
                 <div className="setting-row-toggle">
                   <div>
-                    <div className="setting-label">Enable nah-bridge MCP Service</div>
-                    <div className="setting-help">Connect directly with the notahuman ecosystem skills and tools registry.</div>
+                    <div className="setting-label">Enable Live MCP Server Discovery</div>
+                    <div className="setting-help">Automatically discover MCP servers from standard IDE/user configs (including nah-garage-door when installed).</div>
                   </div>
                   <input
                     type="checkbox"
                     className="toggle-switch"
-                    checked={formData.gateway.enableNahBridge}
+                    checked={formData.gateway.enableMcpDiscovery}
                     onChange={(e) =>
                       setFormData({
                         ...formData,
-                        gateway: { ...formData.gateway, enableNahBridge: e.target.checked },
+                        gateway: { ...formData.gateway, enableMcpDiscovery: e.target.checked },
                       })
                     }
                   />
@@ -953,7 +959,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* TAB: DIAGNOSTICS & BACKUP */}
             {activeTab === 'diagnostics' && (
               <div className="settings-section">
-                <h3 className="section-title">Diagnostics & Backup</h3>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '6px' }}>
+                  <h3 className="section-title" style={{ margin: 0 }}>Diagnostics & Backup</h3>
+                  {onRunDiagnostics && (
+                    <button type="button" className="btn-diag-action" onClick={onRunDiagnostics}>
+                      <RefreshCw size={12} className="mr-1" />
+                      <span>Re-run Diagnostics</span>
+                    </button>
+                  )}
+                </div>
                 <p className="section-desc">Inspect live subsystem status, export configuration, and restore defaults.</p>
 
                 {/* Diagnostics Status Cards */}
@@ -964,10 +978,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span>OmniRoute Gateway</span>
                     </div>
                     <div className="diag-status">
-                      <span className="status-dot online" />
-                      <span>{formData.gateway.omniRouteUrl}</span>
+                      <span className={`status-dot ${diagnosticResults?.omniRoute.ok ? 'online' : 'offline'}`} />
+                      <span>{diagnosticResults ? diagnosticResults.omniRoute.statusText : 'Checking...'}</span>
                     </div>
-                    <div className="diag-detail text-muted">Ready for multi-model inference</div>
+                    <div className="diag-detail text-muted">{formData.gateway.omniRouteUrl}</div>
                   </div>
 
                   <div className="diag-card">
@@ -976,22 +990,30 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span>Remote Companion Bridge</span>
                     </div>
                     <div className="diag-status">
-                      <span className="status-dot online" />
-                      <span>Port {formData.gateway.companionPort} (Active)</span>
+                      <span className={`status-dot ${diagnosticResults?.companion.ok ? 'online' : 'offline'}`} />
+                      <span>
+                        Port {diagnosticResults?.companion.port ?? formData.gateway.companionPort} ({diagnosticResults?.companion.statusText ?? 'Checking...'})
+                      </span>
                     </div>
-                    <div className="diag-detail text-muted">HTTP & WebSocket relay operational</div>
+                    <div className="diag-detail text-muted">HTTP & WebSocket relay</div>
                   </div>
 
                   <div className="diag-card">
                     <div className="diag-header">
                       <Cpu size={14} className="text-cyan" />
-                      <span>nah-bridge MCP</span>
+                      <span>MCP & Capability Broker</span>
                     </div>
                     <div className="diag-status">
-                      <span className="status-dot online" />
-                      <span>Connected (stdio)</span>
+                      <span className={`status-dot ${diagnosticResults?.mcp.ok ? 'online' : 'offline'}`} />
+                      <span>{diagnosticResults ? diagnosticResults.mcp.statusText : 'Scanning MCP configs...'}</span>
                     </div>
-                    <div className="diag-detail text-muted">1,036 skills • 11 agents indexed</div>
+                    <div className="diag-detail text-muted">
+                      {diagnosticResults?.mcp.hasGarageDoor
+                        ? 'nah-garage-door SSoT broker active'
+                        : diagnosticResults?.mcp.serverCount
+                        ? `${diagnosticResults.mcp.servers.slice(0, 3).map((s) => s.name).join(', ')}`
+                        : 'Reads ~/.cursor/mcp.json, ~/.vscode/mcp.json, .mcp.json'}
+                    </div>
                   </div>
 
                   <div className="diag-card">
@@ -1000,10 +1022,16 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       <span>Worktrees Sandbox</span>
                     </div>
                     <div className="diag-status">
-                      <span className="status-dot online" />
-                      <span>{formData.git.worktreeRoot}</span>
+                      <span className={`status-dot ${diagnosticResults?.worktrees.ok ? 'online' : 'offline'}`} />
+                      <span>{diagnosticResults?.worktrees.path ?? formData.git.worktreeRoot}</span>
                     </div>
-                    <div className="diag-detail text-muted">Single-writer isolation enabled</div>
+                    <div className="diag-detail text-muted">
+                      {diagnosticResults
+                        ? diagnosticResults.worktrees.ok
+                          ? `${diagnosticResults.worktrees.count} worktree(s) • Single-writer isolation`
+                          : 'Directory not yet created'
+                        : 'Single-writer isolation enabled'}
+                    </div>
                   </div>
                 </div>
 

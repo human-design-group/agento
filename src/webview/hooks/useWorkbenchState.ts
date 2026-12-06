@@ -7,6 +7,7 @@ import {
   WorkbenchState,
   HostToWebviewMessage,
   DiagnosticCheckResult,
+  DiscoveredMcpServer,
   ProviderConfig,
   ProviderTestResult,
 } from '../types/workbench';
@@ -267,6 +268,7 @@ export function useWorkbenchState() {
     'cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
   ]);
   const [discoveredAgents, setDiscoveredAgents] = useState<{ key: string; name: string; runtime: string; role: string; detected: boolean }[]>([]);
+  const [mcpServers, setMcpServers] = useState<DiscoveredMcpServer[]>([]);
   const [providerConfig, setProviderConfig] = useState<ProviderConfig>({
     type: 'omniroute',
     baseUrl: 'http://localhost:20128',
@@ -360,11 +362,26 @@ export function useWorkbenchState() {
                 return updated;
               });
 
+              const migratedSettings: AgentoSettings | undefined = payload.settings
+                ? {
+                    ...DEFAULT_SETTINGS,
+                    ...payload.settings,
+                    gateway: {
+                      ...DEFAULT_SETTINGS.gateway,
+                      ...(payload.settings.gateway || {}),
+                      enableMcpDiscovery:
+                        payload.settings.gateway?.enableMcpDiscovery ??
+                        (payload.settings.gateway as any)?.enableNahBridge ??
+                        true,
+                    },
+                  }
+                : undefined;
+
               setState((prev) => ({
                 ...prev,
                 ...payload,
                 isOnboarded: restoredOnboarded,
-                settings: payload.settings ? { ...DEFAULT_SETTINGS, ...payload.settings } : prev.settings,
+                settings: migratedSettings || prev.settings,
                 agents: sanitizedAgents,
                 panelSlots: payload.panelSlots && payload.panelSlots.length > 0 ? payload.panelSlots : prev.panelSlots,
               }));
@@ -417,6 +434,22 @@ export function useWorkbenchState() {
           break;
         case 'DIAGNOSTICS_RESULT':
           setDiagnosticResults(msg.payload);
+          break;
+        case 'MCP_SERVERS_UPDATE':
+          if (msg.payload?.servers) {
+            setMcpServers(msg.payload.servers);
+          }
+          break;
+        case 'AGENT_STATUS_UPDATE':
+          if (msg.payload) {
+            const { agentId, status } = msg.payload;
+            setState((prev) => ({
+              ...prev,
+              agents: prev.agents.map((a) =>
+                a.id === agentId || a.key === agentId ? { ...a, status } : a
+              ),
+            }));
+          }
           break;
         case 'OPEN_SETTINGS':
           setShowSettings(true);
@@ -473,6 +506,12 @@ export function useWorkbenchState() {
   const runDiagnostics = useCallback(() => {
     vscode.postMessage({
       type: 'CHECK_DIAGNOSTICS',
+    });
+  }, [vscode]);
+
+  const refreshMcpServers = useCallback(() => {
+    vscode.postMessage({
+      type: 'REFRESH_MCP_SERVERS',
     });
   }, [vscode]);
 
@@ -603,18 +642,72 @@ export function useWorkbenchState() {
   const sendMessageToAgent = useCallback((agentId: string, text: string, attachments?: any[]) => {
     if (!text.trim()) return;
 
-    const userMsg = {
-      id: `usr-${Date.now()}`,
-      sender: 'user' as const,
-      content: text,
-      timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-    };
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    const mentionMatch = text.trim().match(/^@([a-zA-Z0-9_-]+)\s+([\s\S]+)$/);
 
-    let selectedModel: string | undefined;
+    let targetAgentId = agentId;
+    let targetModel: string | undefined;
+    let dispatchText = text;
+    let routedFromKey: string | undefined;
 
     setState((prev) => {
-      const targetAgent = prev.agents.find((a) => a.id === agentId || a.key === agentId);
-      selectedModel = targetAgent?.selectedModel;
+      const sourceAgent = prev.agents.find((a) => a.id === agentId || a.key === agentId);
+      let mentionedAgent = mentionMatch
+        ? prev.agents.find(
+            (a) =>
+              a.key.toLowerCase() === mentionMatch[1].toLowerCase() ||
+              a.name.toLowerCase() === mentionMatch[1].toLowerCase()
+          )
+        : undefined;
+
+      if (mentionedAgent && sourceAgent && mentionedAgent.id !== sourceAgent.id) {
+        targetAgentId = mentionedAgent.id;
+        targetModel = mentionedAgent.selectedModel;
+        dispatchText = mentionMatch![2].trim();
+        routedFromKey = sourceAgent.key;
+
+        const sourceUserMsg = {
+          id: `usr-${Date.now()}`,
+          sender: 'user' as const,
+          content: text,
+          timestamp: nowTime,
+        };
+        const routeNoticeMsg = {
+          id: `sys-${Date.now() + 1}`,
+          sender: 'system' as const,
+          senderName: 'Router',
+          content: `Routed to @${mentionedAgent.name}: ${dispatchText}`,
+          timestamp: nowTime,
+        };
+        const targetInboundMsg = {
+          id: `usr-route-${Date.now() + 2}`,
+          sender: 'user' as const,
+          senderName: `@${sourceAgent.name}`,
+          content: `[From @${sourceAgent.name}] ${dispatchText}`,
+          timestamp: nowTime,
+        };
+
+        return {
+          ...prev,
+          agents: prev.agents.map((a) => {
+            if (a.id === sourceAgent.id) {
+              return { ...a, messages: [...a.messages, sourceUserMsg, routeNoticeMsg] };
+            }
+            if (a.id === mentionedAgent!.id) {
+              return { ...a, status: 'thinking', messages: [...a.messages, targetInboundMsg] };
+            }
+            return a;
+          }),
+        };
+      }
+
+      targetModel = sourceAgent?.selectedModel;
+      const userMsg = {
+        id: `usr-${Date.now()}`,
+        sender: 'user' as const,
+        content: text,
+        timestamp: nowTime,
+      };
       return {
         ...prev,
         agents: prev.agents.map((a) => {
@@ -630,7 +723,52 @@ export function useWorkbenchState() {
 
     vscode.postMessage({
       type: 'SEND_AGENT_MESSAGE',
-      payload: { agentId, text, model: selectedModel, attachments },
+      payload: {
+        agentId: targetAgentId,
+        text: dispatchText,
+        model: targetModel,
+        attachments,
+        routedFrom: routedFromKey,
+      },
+    });
+  }, [vscode]);
+
+  const broadcastToTeam = useCallback((text: string) => {
+    if (!text.trim()) return;
+    const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+    let targetIds: string[] = [];
+
+    setState((prev) => {
+      const configuredIds = prev.teamConfig?.agentIds?.length
+        ? prev.teamConfig.agentIds
+        : prev.panelSlots;
+      targetIds = prev.agents
+        .filter((a) => configuredIds.includes(a.id) || configuredIds.includes(a.key))
+        .map((a) => a.id);
+
+      const userMsg = {
+        id: `bcast-usr-${Date.now()}`,
+        sender: 'user' as const,
+        content: `[Team Broadcast] ${text}`,
+        timestamp: nowTime,
+      };
+
+      return {
+        ...prev,
+        agents: prev.agents.map((a) => {
+          if (!targetIds.includes(a.id)) return a;
+          return {
+            ...a,
+            status: 'thinking',
+            messages: [...a.messages, userMsg],
+          };
+        }),
+      };
+    });
+
+    vscode.postMessage({
+      type: 'BROADCAST_MESSAGE',
+      payload: { text, targetAgentIds: targetIds },
     });
   }, [vscode]);
 
@@ -764,6 +902,9 @@ export function useWorkbenchState() {
     resetSettings,
     diagnosticResults,
     runDiagnostics,
+    mcpServers,
+    refreshMcpServers,
+    broadcastToTeam,
     completeOnboarding,
     setLayoutMode,
     setSessionMode,

@@ -3,7 +3,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import { WebviewToHostMessage, WorkbenchState, RemoteShareInfo } from './webview/types/workbench';
 import { RemoteControlServer } from './bridge/remoteServer';
-import { AgentBackend } from './services/agentBackend';
+import { AgentBackend, TeamExecutionContext, DelegationEvent } from './services/agentBackend';
 import { SystemScanner } from './services/systemScanner';
 
 let currentPanel: vscode.WebviewPanel | undefined = undefined;
@@ -162,13 +162,77 @@ export function activate(context: vscode.ExtensionContext) {
       });
     }
 
+    const getWorkspaceRoots = (): string[] => {
+      return (vscode.workspace.workspaceFolders || []).map((f) => f.uri.fsPath);
+    };
+
+    const getTeamExecutionContext = (): TeamExecutionContext | undefined => {
+      const currentSaved = context.workspaceState.get<WorkbenchState>(STATE_STORAGE_KEY);
+      if (currentSaved?.sessionMode === 'team' && currentSaved.teamConfig) {
+        return {
+          leadKey: currentSaved.teamConfig.leadId.replace('agent-', ''),
+          memberKeys: currentSaved.teamConfig.agentIds.map((id) => id.replace('agent-', '')),
+          projectFolder: currentSaved.teamConfig.projectFolder || getWorkspaceRoots()[0] || '~/workspace',
+        };
+      }
+      return undefined;
+    };
+
+    const emitDelegationEvent = (event: DelegationEvent) => {
+      if (!currentPanel) return;
+      const nowTime = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      if (event.status === 'running') {
+        currentPanel.webview.postMessage({
+          type: 'AGENT_STATUS_UPDATE',
+          payload: { agentId: event.to, status: 'thinking' },
+        });
+        currentPanel.webview.postMessage({
+          type: 'AGENT_MESSAGE_RECEIVED',
+          payload: {
+            agentId: event.to,
+            message: {
+              id: `deleg-req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sender: 'system',
+              senderName: `@${event.from}`,
+              content: `[Delegated from @${event.from}]: ${event.task}`,
+              timestamp: nowTime,
+            },
+          },
+        });
+      } else if (event.status === 'done' && event.reply) {
+        currentPanel.webview.postMessage({
+          type: 'AGENT_MESSAGE_RECEIVED',
+          payload: {
+            agentId: event.to,
+            message: {
+              id: `deleg-resp-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+              sender: 'agent',
+              senderName: event.to,
+              content: event.reply,
+              tokens: event.tokens,
+              latencyMs: event.latencyMs,
+              timestamp: nowTime,
+            },
+          },
+        });
+      }
+    };
+
     const sendSystemUpdates = async () => {
       try {
+        const workspaceRoots = getWorkspaceRoots();
         const detected = agentBackend.discoverAgents();
         if (currentPanel) {
           currentPanel.webview.postMessage({
             type: 'AVAILABLE_AGENTS_UPDATE',
             payload: { agents: detected },
+          });
+        }
+        const mcpServers = systemScanner.discoverMcpServers(workspaceRoots);
+        if (currentPanel) {
+          currentPanel.webview.postMessage({
+            type: 'MCP_SERVERS_UPDATE',
+            payload: { servers: mcpServers },
           });
         }
         const modelCatalog = await agentBackend.fetchModels();
@@ -178,7 +242,7 @@ export function activate(context: vscode.ExtensionContext) {
             payload: modelCatalog,
           });
         }
-        const scanReport = await systemScanner.generateReport();
+        const scanReport = await systemScanner.generateReport(workspaceRoots);
         if (currentPanel) {
           currentPanel.webview.postMessage({
             type: 'SYSTEM_SCAN_RESULT',
@@ -217,8 +281,12 @@ export function activate(context: vscode.ExtensionContext) {
         switch (message.type) {
           case 'SEND_AGENT_MESSAGE': {
             const { agentId, text, model } = message.payload;
+            const teamContext = getTeamExecutionContext();
             agentBackend
-              .executeMessage(agentId, text, model)
+              .executeMessage(agentId, text, model, 0, {
+                teamContext,
+                onDelegation: emitDelegationEvent,
+              })
               .then((res) => {
                 if (currentPanel) {
                   currentPanel.webview.postMessage({
@@ -257,6 +325,38 @@ export function activate(context: vscode.ExtensionContext) {
                   });
                 }
               });
+            break;
+          }
+          case 'BROADCAST_MESSAGE': {
+            const { text, targetAgentIds } = message.payload;
+            const teamContext = getTeamExecutionContext();
+            Promise.allSettled(
+              (targetAgentIds || []).map(async (targetId) => {
+                const res = await agentBackend.executeMessage(targetId, text, undefined, 0, {
+                  teamContext,
+                  onDelegation: emitDelegationEvent,
+                });
+                if (currentPanel) {
+                  currentPanel.webview.postMessage({
+                    type: 'AGENT_MESSAGE_RECEIVED',
+                    payload: {
+                      agentId: targetId,
+                      message: {
+                        id: `bcast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                        sender: 'agent',
+                        senderName: targetId.replace('agent-', ''),
+                        content: res.content,
+                        thinking: res.thinking,
+                        toolCalls: res.toolCalls,
+                        tokens: res.tokens,
+                        latencyMs: res.latencyMs,
+                        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+                      },
+                    },
+                  });
+                }
+              })
+            );
             break;
           }
           case 'SAVE_STATE':
@@ -344,15 +444,97 @@ export function activate(context: vscode.ExtensionContext) {
             vscode.window.showInformationMessage('Agento: Settings restored to defaults.');
             break;
           }
+          case 'REFRESH_MCP_SERVERS': {
+            const servers = systemScanner.discoverMcpServers(getWorkspaceRoots());
+            if (currentPanel) {
+              currentPanel.webview.postMessage({
+                type: 'MCP_SERVERS_UPDATE',
+                payload: { servers },
+              });
+            }
+            break;
+          }
           case 'CHECK_DIAGNOSTICS': {
+            const saved = context.workspaceState.get<WorkbenchState>(STATE_STORAGE_KEY);
+            const savedSettings = saved?.settings;
+            const omniUrl = (savedSettings?.gateway?.omniRouteUrl || 'http://127.0.0.1:20128').replace(/\/+$/, '');
+
+            let omniOk = false;
+            let omniStatusText = 'Offline (configure in Settings)';
+            let omniLatency: number | undefined;
+            const probeStart = Date.now();
+            try {
+              const resp = await fetch(`${omniUrl}/v1/models`, { signal: AbortSignal.timeout(2000) });
+              omniLatency = Date.now() - probeStart;
+              if (resp.status < 500) {
+                omniOk = true;
+                omniStatusText = `Online (${omniLatency}ms)`;
+              } else {
+                omniStatusText = `HTTP ${resp.status}`;
+              }
+            } catch {
+              omniOk = false;
+            }
+
+            const companionPort = remoteServer?.getPort() || savedSettings?.gateway?.companionPort || 4545;
+            const companionOk = !!remoteServer;
+            const companionStatusText = companionOk ? 'Active' : 'Stopped';
+
+            const mcpEnabled = savedSettings?.gateway?.enableMcpDiscovery !== false;
+            let mcpDiag: {
+              ok: boolean;
+              statusText: string;
+              serverCount: number;
+              hasGarageDoor: boolean;
+              servers: any[];
+            };
+            if (!mcpEnabled) {
+              mcpDiag = {
+                ok: false,
+                statusText: 'Discovery disabled in Settings',
+                serverCount: 0,
+                hasGarageDoor: false,
+                servers: [],
+              };
+            } else {
+              const servers = systemScanner.discoverMcpServers(getWorkspaceRoots());
+              const hasGarageDoor = servers.some((s) => s.isCapabilityBroker);
+              const statusText = hasGarageDoor
+                ? servers.length > 1
+                  ? `nah-garage-door + ${servers.length - 1} MCP server(s)`
+                  : 'nah-garage-door active'
+                : servers.length > 0
+                ? `${servers.length} MCP server(s) detected`
+                : 'No MCP configs detected';
+              mcpDiag = {
+                ok: servers.length > 0,
+                statusText,
+                serverCount: servers.length,
+                hasGarageDoor,
+                servers,
+              };
+              if (currentPanel) {
+                currentPanel.webview.postMessage({
+                  type: 'MCP_SERVERS_UPDATE',
+                  payload: { servers },
+                });
+              }
+            }
+
+            const worktreeInfo = systemScanner.countWorktrees(savedSettings?.git?.worktreeRoot || '~/worktrees');
+
             if (currentPanel) {
               currentPanel.webview.postMessage({
                 type: 'DIAGNOSTICS_RESULT',
                 payload: {
-                  omniRoute: { ok: true, statusText: 'Online (20128)', latencyMs: 14 },
-                  companion: { ok: true, statusText: 'Active', port: 4545 },
-                  nahBridge: { ok: true, statusText: 'Connected (1,036 skills)' },
-                  worktrees: { ok: true, path: '~/worktrees', count: 4 },
+                  omniRoute: { ok: omniOk, statusText: omniStatusText, latencyMs: omniLatency },
+                  companion: { ok: companionOk, statusText: companionStatusText, port: companionPort },
+                  mcp: mcpDiag,
+                  worktrees: {
+                    ok: worktreeInfo.exists,
+                    path: worktreeInfo.path,
+                    count: worktreeInfo.count,
+                  },
                 },
               });
             }

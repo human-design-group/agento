@@ -2,6 +2,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execSync } from 'child_process';
+import { DiscoveredMcpServer } from '../webview/types/workbench';
+
+export type { DiscoveredMcpServer };
 
 export interface DetectedCli {
   id: string;
@@ -24,6 +27,7 @@ export interface DetectedGateway {
 export interface SystemScanReport {
   clis: DetectedCli[];
   gateways: DetectedGateway[];
+  mcpServers: DiscoveredMcpServer[];
   activeCombos: string[];
   activeModels: string[];
 }
@@ -164,9 +168,131 @@ export class SystemScanner {
     return gateways;
   }
 
-  public async generateReport(): Promise<SystemScanReport> {
+  /**
+   * Discovers configured MCP servers across standard workspace and user IDE/CLI JSON configs.
+   * Read-only and credential-safe: never exposes env blocks or query tokens.
+   */
+  public discoverMcpServers(workspaceRoots: string[] = []): DiscoveredMcpServer[] {
+    const home = os.homedir();
+    const candidates: { filePath: string; sourceLabel: string }[] = [];
+
+    for (const root of workspaceRoots) {
+      if (!root) continue;
+      candidates.push(
+        { filePath: path.join(root, '.cursor', 'mcp.json'), sourceLabel: 'workspace/.cursor/mcp.json' },
+        { filePath: path.join(root, '.vscode', 'mcp.json'), sourceLabel: 'workspace/.vscode/mcp.json' },
+        { filePath: path.join(root, '.mcp.json'), sourceLabel: 'workspace/.mcp.json' }
+      );
+    }
+
+    candidates.push(
+      { filePath: path.join(home, '.cursor', 'mcp.json'), sourceLabel: '~/.cursor/mcp.json' },
+      { filePath: path.join(home, '.vscode', 'mcp.json'), sourceLabel: '~/.vscode/mcp.json' },
+      { filePath: path.join(home, '.claude.json'), sourceLabel: '~/.claude.json' },
+      { filePath: path.join(home, '.claude', 'settings.json'), sourceLabel: '~/.claude/settings.json' },
+      { filePath: path.join(home, '.gemini', 'antigravity', 'mcp_config.json'), sourceLabel: '~/.gemini/antigravity/mcp_config.json' },
+      { filePath: path.join(home, 'Library', 'Application Support', 'Claude', 'claude_desktop_config.json'), sourceLabel: 'Claude Desktop' },
+      { filePath: path.join(home, 'Library', 'Application Support', 'Cursor', 'User', 'mcp.json'), sourceLabel: 'Cursor User' },
+      { filePath: path.join(home, 'Library', 'Application Support', 'Code', 'User', 'mcp.json'), sourceLabel: 'VS Code User' },
+      { filePath: path.join(home, '.config', 'Code', 'User', 'mcp.json'), sourceLabel: '~/.config/Code/User/mcp.json' },
+      { filePath: path.join(home, '.config', 'Cursor', 'User', 'mcp.json'), sourceLabel: '~/.config/Cursor/User/mcp.json' }
+    );
+
+    if (process.env.APPDATA) {
+      candidates.push(
+        { filePath: path.join(process.env.APPDATA, 'Claude', 'claude_desktop_config.json'), sourceLabel: 'Claude Desktop' },
+        { filePath: path.join(process.env.APPDATA, 'Code', 'User', 'mcp.json'), sourceLabel: 'VS Code User' },
+        { filePath: path.join(process.env.APPDATA, 'Cursor', 'User', 'mcp.json'), sourceLabel: 'Cursor User' }
+      );
+    }
+
+    const discovered = new Map<string, DiscoveredMcpServer>();
+
+    for (const candidate of candidates) {
+      if (!fs.existsSync(candidate.filePath)) continue;
+      try {
+        const raw = fs.readFileSync(candidate.filePath, 'utf8');
+        const parsed = JSON.parse(raw) as any;
+        const serversObj = parsed?.mcpServers || parsed?.servers;
+        if (!serversObj || typeof serversObj !== 'object') continue;
+
+        for (const [name, cfg] of Object.entries<any>(serversObj)) {
+          if (!name || !cfg || typeof cfg !== 'object') continue;
+          if (discovered.has(name)) continue;
+
+          const rawUrl = typeof cfg.url === 'string' ? cfg.url : typeof cfg.serverUrl === 'string' ? cfg.serverUrl : '';
+          let transport: DiscoveredMcpServer['transport'] = 'unknown';
+          if (cfg.command) {
+            transport = 'stdio';
+          } else if (rawUrl) {
+            transport = rawUrl.toLowerCase().includes('sse') ? 'sse' : 'http';
+          }
+
+          let safeCommandOrUrl: string | undefined;
+          if (cfg.command) {
+            safeCommandOrUrl = path.basename(String(cfg.command));
+          } else if (rawUrl) {
+            try {
+              safeCommandOrUrl = new URL(rawUrl).origin;
+            } catch {
+              safeCommandOrUrl = undefined;
+            }
+          }
+
+          const enabled = cfg.disabled !== true;
+          const isCapabilityBroker = name === 'nah-garage-door';
+          const description = isCapabilityBroker
+            ? 'SSoT Capability Broker (stdio)'
+            : `${transport} · ${candidate.sourceLabel}`;
+
+          discovered.set(name, {
+            name,
+            source: candidate.sourceLabel,
+            transport,
+            commandOrUrl: safeCommandOrUrl,
+            description,
+            isCapabilityBroker,
+            enabled,
+          });
+        }
+      } catch {
+        // Ignore malformed or unreadable config files
+      }
+    }
+
+    return Array.from(discovered.values()).sort((a, b) => {
+      if (a.isCapabilityBroker && !b.isCapabilityBroker) return -1;
+      if (!a.isCapabilityBroker && b.isCapabilityBroker) return 1;
+      return a.name.localeCompare(b.name);
+    });
+  }
+
+  /**
+   * Counts non-hidden worktree directories under the configured worktree root.
+   */
+  public countWorktrees(worktreeRoot: string): { exists: boolean; path: string; count: number } {
+    const rawPath = worktreeRoot || '~/worktrees';
+    const expanded = rawPath.startsWith('~')
+      ? path.join(os.homedir(), rawPath.slice(1))
+      : rawPath;
+
+    if (!fs.existsSync(expanded)) {
+      return { exists: false, path: rawPath, count: 0 };
+    }
+
+    try {
+      const entries = fs.readdirSync(expanded, { withFileTypes: true });
+      const count = entries.filter((e) => e.isDirectory() && !e.name.startsWith('.')).length;
+      return { exists: true, path: rawPath, count };
+    } catch {
+      return { exists: false, path: rawPath, count: 0 };
+    }
+  }
+
+  public async generateReport(workspaceRoots: string[] = []): Promise<SystemScanReport> {
     const clis = this.scanClis();
     const gateways = await this.scanGateways();
+    const mcpServers = this.discoverMcpServers(workspaceRoots);
 
     // Known verified 200 OK combos
     const verifiedCombos = [
@@ -195,6 +321,7 @@ export class SystemScanner {
     return {
       clis,
       gateways,
+      mcpServers,
       activeCombos: verifiedCombos,
       activeModels: [
         'opencode-go/deepseek-v4.1-flash',

@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { AgentConfig } from '../types/workbench';
+import { AgentConfig, SessionMode, TeamConfig } from '../types/workbench';
 import {
   IconAddCircle,
   IconArrowDownS2,
@@ -18,8 +18,12 @@ import { useClickOutside } from '../hooks/useClickOutside';
 
 interface AgentChatViewProps {
   agent: AgentConfig;
+  allAgents?: { key: string; name: string; runtime: string }[];
   availableModels?: string[];
+  sessionMode?: SessionMode;
+  teamConfig?: TeamConfig;
   onSendMessage: (text: string, attachments?: any[]) => void;
+  onBroadcastTeam?: (text: string) => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork?: () => void;
@@ -35,8 +39,12 @@ interface AgentChatViewProps {
 
 export const AgentChatView: React.FC<AgentChatViewProps> = ({
   agent,
+  allAgents = [],
   availableModels,
+  sessionMode,
+  teamConfig,
   onSendMessage,
+  onBroadcastTeam,
   onSelectModel,
   onSelectPermissions,
   onFork,
@@ -49,7 +57,9 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   const [showModelMenu, setShowModelMenu] = useState(false);
   const [showPermsMenu, setShowPermsMenu] = useState(false);
   const [showAddContextMenu, setShowAddContextMenu] = useState(false);
+  const [mentionIndex, setMentionIndex] = useState(0);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
 
   const addContextMenuRef = useRef<HTMLDivElement>(null);
   const permsMenuRef = useRef<HTMLDivElement>(null);
@@ -67,6 +77,30 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
     scrollToBottom();
   }, [agent.messages]);
 
+  // Detect active @mention query at the cursor/end of inputText
+  const mentionMatch = inputText.match(/(?:^|\s)@([a-zA-Z0-9_-]*)$/);
+  const mentionQuery = mentionMatch ? mentionMatch[1].toLowerCase() : null;
+  const mentionCandidates =
+    mentionQuery !== null
+      ? allAgents.filter(
+          (a) =>
+            a.key !== agent.key &&
+            (a.key.toLowerCase().startsWith(mentionQuery) ||
+              a.name.toLowerCase().startsWith(mentionQuery))
+        )
+      : [];
+  const showMentionMenu = mentionQuery !== null && mentionCandidates.length > 0;
+
+  const insertMention = (targetKey: string) => {
+    setInputText((prev) => prev.replace(/@([a-zA-Z0-9_-]*)$/, `@${targetKey} `));
+    setMentionIndex(0);
+    textareaRef.current?.focus();
+  };
+
+  const isTeamLead =
+    sessionMode === 'team' &&
+    (teamConfig?.leadId === agent.id || teamConfig?.leadId === agent.key);
+
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (!inputText.trim()) return;
@@ -75,6 +109,28 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   };
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (showMentionMenu) {
+      if (e.key === 'ArrowDown') {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev + 1) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === 'ArrowUp') {
+        e.preventDefault();
+        setMentionIndex((prev) => (prev - 1 + mentionCandidates.length) % mentionCandidates.length);
+        return;
+      }
+      if (e.key === 'Tab' || (e.key === 'Enter' && !e.shiftKey)) {
+        e.preventDefault();
+        const chosen = mentionCandidates[mentionIndex] || mentionCandidates[0];
+        if (chosen) insertMention(chosen.key);
+        return;
+      }
+      if (e.key === 'Escape') {
+        setInputText((prev) => prev.replace(/@([a-zA-Z0-9_-]*)$/, '$1'));
+        return;
+      }
+    }
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault();
       handleSubmit(e);
@@ -294,13 +350,33 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
         </div>
 
         {/* Input Row (Figma message-input-field) */}
-        <div className="composer-input-row" data-name="message-input-field">
+        <div className="composer-input-row" data-name="message-input-field" style={{ position: 'relative' }}>
+          {showMentionMenu && (
+            <div className="mention-autocomplete-menu">
+              {mentionCandidates.map((cand, idx) => (
+                <button
+                  key={cand.key}
+                  type="button"
+                  className={`mention-item ${idx === mentionIndex ? 'active' : ''}`}
+                  onClick={() => insertMention(cand.key)}
+                >
+                  <span className="mention-key">@{cand.key}</span>
+                  <span className="mention-name">{cand.name}</span>
+                  <span className="mention-runtime">{cand.runtime}</span>
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
+            ref={textareaRef}
             rows={2}
             className="composer-textarea"
-            placeholder={isRecording ? 'Listening for voice input...' : 'Type your message'}
+            placeholder={isRecording ? 'Listening for voice input...' : 'Type your message or @agent to route...'}
             value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
+            onChange={(e) => {
+              setInputText(e.target.value);
+              setMentionIndex(0);
+            }}
             onKeyDown={handleKeyDown}
           />
         </div>
@@ -432,6 +508,20 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
           </div>
 
           <div className="composer-controls-right" data-name="voice-and-send-actions">
+            {isTeamLead && onBroadcastTeam && (
+              <button
+                type="button"
+                className="team-broadcast-btn"
+                onClick={() => {
+                  if (!inputText.trim()) return;
+                  onBroadcastTeam(inputText);
+                  setInputText('');
+                }}
+                title="Broadcast prompt to all active Team members"
+              >
+                Broadcast
+              </button>
+            )}
             {/* Waveform Audio Voice Button */}
             <button
               type="button"

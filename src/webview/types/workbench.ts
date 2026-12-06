@@ -98,8 +98,9 @@ export type WebviewToHostMessage =
   | { type: 'SAVE_SETTINGS'; payload: AgentoSettings }
   | { type: 'RESET_SETTINGS' }
   | { type: 'CHECK_DIAGNOSTICS' }
+  | { type: 'REFRESH_MCP_SERVERS' }
   | { type: 'LOG'; payload: { level: 'info' | 'warn' | 'error'; message: string } }
-  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; attachments?: any[] } }
+  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; attachments?: any[]; routedFrom?: string } }
   | { type: 'BROADCAST_MESSAGE'; payload: { text: string; targetAgentIds: string[] } }
   | { type: 'FORK_SESSION'; payload: { agentId: string } }
   | { type: 'NEW_SESSION'; payload: { agentId: string } }
@@ -141,10 +142,26 @@ export interface ProviderTestResult {
   models?: string[];
 }
 
+export interface DiscoveredMcpServer {
+  name: string;
+  source: string;
+  transport: 'stdio' | 'sse' | 'http' | 'unknown';
+  commandOrUrl?: string;
+  description?: string;
+  isCapabilityBroker?: boolean;
+  enabled: boolean;
+}
+
 export interface DiagnosticCheckResult {
   omniRoute: { ok: boolean; statusText: string; latencyMs?: number };
   companion: { ok: boolean; statusText: string; port: number };
-  nahBridge: { ok: boolean; statusText: string };
+  mcp: {
+    ok: boolean;
+    statusText: string;
+    serverCount: number;
+    hasGarageDoor: boolean;
+    servers: DiscoveredMcpServer[];
+  };
   worktrees: { ok: boolean; path: string; count: number };
 }
 
@@ -152,6 +169,7 @@ export type HostToWebviewMessage =
   | { type: 'RESTORE_STATE'; payload: Partial<WorkbenchState> }
   | { type: 'SETTINGS_UPDATED'; payload: AgentoSettings }
   | { type: 'DIAGNOSTICS_RESULT'; payload: DiagnosticCheckResult }
+  | { type: 'MCP_SERVERS_UPDATE'; payload: { servers: DiscoveredMcpServer[] } }
   | { type: 'OPEN_SETTINGS' }
   | { type: 'OPEN_WALKTHROUGH' }
   | { type: 'AGENT_STATUS_UPDATE'; payload: { agentId: string; status: AgentStatus } }

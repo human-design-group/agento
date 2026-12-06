@@ -202,10 +202,10 @@
           "default": true,
           "description": "Automatically launch the remote companion bridge server on extension startup"
         },
-        "agento.gateway.enableNahBridge": {
+        "agento.gateway.enableMcpDiscovery": {
           "type": "boolean",
           "default": true,
-          "description": "Enable deep ecosystem discovery with nah-bridge MCP service"
+          "description": "Enable live MCP server discovery from local IDE and user MCP configs (including nah-garage-door when installed)"
         },
         "agento.git.worktreeRoot": {
           "type": "string",

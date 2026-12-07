@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { execSync } from 'child_process';
-import { DiscoveredMcpServer } from '../webview/types/workbench';
+import { DiscoveredMcpServer, GitStatusInfo } from '../webview/types/workbench';
 
 export type { DiscoveredMcpServer };
 
@@ -99,34 +99,113 @@ export class SystemScanner {
     });
   }
 
+  /**
+   * Computes real Git status for the user's open workspace folder.
+   */
+  public getWorkspaceGitStatus(workspaceRoot?: string): GitStatusInfo {
+    const folderPath = workspaceRoot && fs.existsSync(workspaceRoot) ? workspaceRoot : '';
+    const folderName = folderPath ? path.basename(folderPath) : 'No Workspace';
+
+    if (!folderPath) {
+      return {
+        workspace: folderName,
+        worktree: 'local',
+        branch: 'no-workspace',
+        modified: 0,
+        staged: 0,
+        untracked: 0,
+        divergence: 0,
+      };
+    }
+
+    try {
+      const branch = execSync('git rev-parse --abbrev-ref HEAD', {
+        cwd: folderPath,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      }).trim() || 'HEAD';
+
+      const porcelain = execSync('git status --porcelain', {
+        cwd: folderPath,
+        encoding: 'utf8',
+        stdio: ['ignore', 'pipe', 'ignore'],
+        timeout: 2000,
+      });
+
+      let modified = 0;
+      let staged = 0;
+      let untracked = 0;
+      for (const line of porcelain.split('\n')) {
+        if (!line || line.length < 2) continue;
+        const x = line[0];
+        const y = line[1];
+        if (x === '?' && y === '?') {
+          untracked += 1;
+        } else {
+          if (x !== ' ' && x !== '?') staged += 1;
+          if (y !== ' ' && y !== '?') modified += 1;
+        }
+      }
+
+      let divergence = 0;
+      try {
+        const revCount = execSync('git rev-list --left-right --count HEAD...@{u}', {
+          cwd: folderPath,
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+          timeout: 1500,
+        }).trim();
+        const parts = revCount.split(/\s+/).map((n) => parseInt(n, 10) || 0);
+        if (parts.length === 2) divergence = parts[0] + parts[1];
+      } catch {
+        // No upstream configured
+      }
+
+      return {
+        workspace: folderName,
+        worktree: folderName,
+        branch,
+        modified,
+        staged,
+        untracked,
+        divergence,
+      };
+    } catch {
+      return {
+        workspace: folderName,
+        worktree: 'local',
+        branch: 'no-git',
+        modified: 0,
+        staged: 0,
+        untracked: 0,
+        divergence: 0,
+      };
+    }
+  }
+
   public async scanGateways(): Promise<DetectedGateway[]> {
     const gateways: DetectedGateway[] = [];
 
-    // 1. OmniRoute Gateway (20128)
+    // 1. OmniRoute Gateway (only if installed locally or responding on 20128)
     const omniUrl = 'http://127.0.0.1:20128';
+    const dbPath = path.join(os.homedir(), '.omniroute', 'storage.sqlite');
     let omniActive = false;
-    let omniModelCount = 20;
     try {
-      const resp = await fetch(omniUrl, { signal: AbortSignal.timeout(1500) });
-      if (resp.status < 500) {
-        omniActive = true;
-      }
+      const resp = await fetch(omniUrl, { signal: AbortSignal.timeout(800) });
+      if (resp.status < 500) omniActive = true;
     } catch {
-      // Probe sqlite db if local
-      const dbPath = path.join(os.homedir(), '.omniroute', 'storage.sqlite');
-      if (fs.existsSync(dbPath)) {
-        omniActive = true;
-      }
+      omniActive = false;
     }
-
-    gateways.push({
-      id: 'omniroute',
-      name: 'OmniRoute Multi-Model Gateway',
-      url: omniUrl,
-      active: omniActive,
-      type: 'omniroute',
-      modelCount: omniModelCount,
-    });
+    if (omniActive || fs.existsSync(dbPath)) {
+      gateways.push({
+        id: 'omniroute',
+        name: 'OmniRoute Local Gateway',
+        url: omniUrl,
+        active: omniActive,
+        type: 'omniroute',
+      });
+    }
 
     // 2. Ollama Gateway (11434)
     const ollamaUrl = 'http://127.0.0.1:11434';
@@ -294,40 +373,12 @@ export class SystemScanner {
     const gateways = await this.scanGateways();
     const mcpServers = this.discoverMcpServers(workspaceRoots);
 
-    // Known verified 200 OK combos
-    const verifiedCombos = [
-      'astro-primary',
-      'curso-operations',
-      'curso-testing',
-      'nah-system-one-combo',
-      'nah-general-combo',
-      'nah-coding-combo',
-      'nah-reasoning-combo',
-      'nah-cron-combo',
-      'nah-vision-combo',
-      'nah-cron-system-one',
-      'nah-services-combo',
-      'nah-cron-light',
-      'nah-cron-medium',
-      'nah-memory-combo',
-      'nah-open-design-combo',
-      'nah-graphify-combo',
-      'nah-instructo-combo',
-      'nah-reports-combo',
-      'static-best-coding',
-      'static-best-reasoning',
-    ];
-
     return {
       clis,
       gateways,
       mcpServers,
-      activeCombos: verifiedCombos,
-      activeModels: [
-        'opencode-go/deepseek-v4.1-flash',
-        'cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-        'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b',
-      ],
+      activeCombos: [],
+      activeModels: [],
     };
   }
 }

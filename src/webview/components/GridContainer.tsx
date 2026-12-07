@@ -14,9 +14,13 @@ interface GridContainerProps {
   availableModels?: string[];
   mcpServers?: DiscoveredMcpServer[];
   onRefreshMcp?: () => void;
+  systemScanReport?: any;
+  workspaceContext?: { workspacePath: string; workspaceName: string } | null;
   onSwitchSlot: (slotIndex: number, newAgentKey: string) => void;
   onSendMessage: (agentId: string, text: string, attachments?: any[]) => void;
   onBroadcastTeam?: (text: string) => void;
+  onDeleteMessage?: (agentId: string, messageId: string) => void;
+  onRetryMessage?: (agentId: string, messageId: string) => void;
   onSelectModel: (agentId: string, model: string) => void;
   onSelectPermissions: (agentId: string, mode: string) => void;
   onForkSession: (agentId: string) => void;
@@ -40,9 +44,13 @@ export const GridContainer: React.FC<GridContainerProps> = ({
   availableModels,
   mcpServers,
   onRefreshMcp,
+  systemScanReport,
+  workspaceContext,
   onSwitchSlot,
   onSendMessage,
   onBroadcastTeam,
+  onDeleteMessage,
+  onRetryMessage,
   onSelectModel,
   onSelectPermissions,
   onForkSession,
@@ -106,6 +114,8 @@ export const GridContainer: React.FC<GridContainerProps> = ({
           availableModels={availableModels}
           mcpServers={mcpServers}
           onRefreshMcp={onRefreshMcp}
+          systemScanReport={systemScanReport}
+          workspaceContext={workspaceContext}
           sessionMode={sessionMode}
           teamConfig={teamConfig}
           slotIndex={slotIdx}
@@ -115,6 +125,8 @@ export const GridContainer: React.FC<GridContainerProps> = ({
           onSwitchAgent={(newKey) => onSwitchSlot(slotIdx, newKey)}
           onSendMessage={(text, attachments) => onSendMessage(agent.id, text, attachments)}
           onBroadcastTeam={onBroadcastTeam}
+          onDeleteMessage={(msgId) => onDeleteMessage?.(agent.id, msgId)}
+          onRetryMessage={(msgId) => onRetryMessage?.(agent.id, msgId)}
           onSelectModel={(model) => onSelectModel(agent.id, model)}
           onSelectPermissions={(mode) => onSelectPermissions(agent.id, mode)}
           onFork={() => onForkSession(agent.id)}

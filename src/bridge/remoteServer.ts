@@ -175,12 +175,12 @@ export class RemoteControlServer {
     if (urlPath === '/api/a2a/agents' && req.method === 'GET') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       const agents = this.onA2aListAgents ? this.onA2aListAgents() : [
-        { key: 'uno', name: 'Uno', role: 'Chief of Staff & Strategic Lead', runtime: 'Hermes' },
-        { key: 'omo', name: 'Omo', role: 'Lead Developer & Engineering Lead', runtime: 'Hermes' },
-        { key: 'gravito', name: 'Gravito', role: 'AI Systems Engineer', runtime: 'Antigravity' },
-        { key: 'astro', name: 'Astro', role: 'AI Systems Architect & Ideator', runtime: 'Hermes' },
-        { key: 'humano', name: 'Humano', role: 'Community & Design Specialist', runtime: 'Hermes' },
-        { key: 'curso', name: 'Curso', role: 'Ephemeral Developer (Editor Specialist)', runtime: 'Cursor IDE' },
+        { key: 'architect', name: 'Architect', role: 'System Design & Architecture', runtime: 'api' },
+        { key: 'developer', name: 'Developer', role: 'Implementation & Refactoring', runtime: 'api' },
+        { key: 'reviewer', name: 'Reviewer', role: 'Code Review & Security', runtime: 'api' },
+        { key: 'researcher', name: 'Researcher', role: 'Debugging & Research', runtime: 'api' },
+        { key: 'tester', name: 'QA Engineer', role: 'Testing & Verification', runtime: 'api' },
+        { key: 'devops', name: 'DevOps', role: 'CI/CD & Infrastructure', runtime: 'api' },
       ];
       res.end(JSON.stringify({ ok: true, agents }));
       return;

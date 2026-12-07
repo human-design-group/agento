@@ -22,12 +22,12 @@ export const SessionModeModal: React.FC<SessionModeModalProps> = ({
   if (!isOpen) return null;
 
   const [selectedMode, setSelectedMode] = useState<SessionMode>(currentMode);
-  const [leadId, setLeadId] = useState<string>(currentTeamConfig?.leadId || availableAgents[0]?.id || 'uno');
+  const [leadId, setLeadId] = useState<string>(currentTeamConfig?.leadId || availableAgents[0]?.id || 'agent-architect');
   const [selectedAgentIds, setSelectedAgentIds] = useState<string[]>(
     currentTeamConfig?.agentIds || availableAgents.map(a => a.id)
   );
   const [projectFolder, setProjectFolder] = useState<string>(
-    currentTeamConfig?.projectFolder || '/Users/human/notahuman'
+    currentTeamConfig?.projectFolder || ''
   );
 
   const toggleAgent = (id: string) => {
@@ -144,7 +144,7 @@ export const SessionModeModal: React.FC<SessionModeModalProps> = ({
                   className="folder-input"
                   value={projectFolder}
                   onChange={e => setProjectFolder(e.target.value)}
-                  placeholder="/Users/human/notahuman/..."
+                  placeholder="/path/to/your/workspace"
                 />
               </div>
             </div>

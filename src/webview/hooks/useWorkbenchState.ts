@@ -16,204 +16,182 @@ import { getVSCodeApi } from './useVSCodeApi';
 
 export const CANONICAL_AGENTS: AgentConfig[] = [
   {
-    id: 'agent-uno',
-    key: 'uno',
-    name: 'Uno',
-    runtime: 'hermes',
-    sessionName: 'uno/cos-briefing#101',
-    sessionId: 'ses-uno-101',
+    id: 'agent-architect',
+    key: 'architect',
+    name: 'Architect',
+    runtime: 'api',
+    sessionName: 'architect/session#101',
+    sessionId: 'ses-architect-101',
     status: 'online',
     viewMode: 'chat',
-    selectedModel: 'nah-general-combo',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
     permissionsMode: 'Autonomous',
     gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'uno/cos-briefing',
+      workspace: 'workspace',
+      worktree: 'local',
       branch: 'main',
-      modified: 2,
-      staged: 6,
-      untracked: 14,
+      modified: 0,
+      staged: 0,
+      untracked: 0,
       divergence: 0,
     },
     messages: [
       {
-        id: 'u-msg-1',
+        id: 'arch-msg-1',
         sender: 'agent',
-        senderName: 'Uno',
-        content: 'Good morning. Chief of Staff Uno online. Systems active on Hermes Gateway. Ready to coordinate organizational priorities, briefs, and CEO directives.',
-        tokens: 142,
-        latencyMs: 310,
-        timestamp: '10:14 AM',
+        senderName: 'Architect',
+        content: 'System Architect ready. Share an architectural goal, API contract, or codebase question — or use @developer / @reviewer to route tasks across agents.',
+        timestamp: 'Ready',
       },
-    ],
-    scheduledTasks: [
-      { id: 'task-1', name: 'Morning Operations Brief', cron: '0 8 * * *', active: true },
-      { id: 'task-2', name: 'Matrix Thread Sync', cron: '*/30 * * * *', active: true },
     ],
   },
   {
-    id: 'agent-omo',
-    key: 'omo',
-    name: 'Omo',
-    runtime: 'hermes',
-    sessionName: 'omo/engine-dev#204',
-    sessionId: 'ses-omo-204',
+    id: 'agent-developer',
+    key: 'developer',
+    name: 'Developer',
+    runtime: 'api',
+    sessionName: 'developer/session#201',
+    sessionId: 'ses-developer-201',
     status: 'online',
     viewMode: 'chat',
-    selectedModel: 'nah-coding-combo',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
     permissionsMode: 'Autonomous',
     gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'omo/engine-dev',
-      branch: 'omo/workbench',
-      modified: 14,
-      staged: 28,
-      untracked: 253,
-      divergence: 3318,
-    },
-    messages: [
-      {
-        id: 'o-msg-1',
-        sender: 'agent',
-        senderName: 'Omo',
-        content: 'Lead Developer Omo standing by in Hermes. Working tree inspected and active. Ready for feature engineering, refactors, and adversarial code review.',
-        tokens: 168,
-        latencyMs: 420,
-        timestamp: '10:14 AM',
-      },
-    ],
-    scheduledTasks: [
-      { id: 'task-3', name: 'CI/CD Pipeline Validation', cron: '0 */4 * * *', active: true },
-    ],
-  },
-  {
-    id: 'agent-gravito',
-    key: 'gravito',
-    name: 'Gravito',
-    runtime: 'antigravity',
-    sessionName: 'gravito/systems-eng#401',
-    sessionId: 'ses-gravito-401',
-    status: 'online',
-    viewMode: 'chat',
-    selectedModel: 'nah-services-combo',
-    permissionsMode: 'Autonomous',
-    gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'gravito/agento-build',
+      workspace: 'workspace',
+      worktree: 'local',
       branch: 'main',
-      modified: 3,
-      staged: 7,
-      untracked: 12,
+      modified: 0,
+      staged: 0,
+      untracked: 0,
       divergence: 0,
     },
     messages: [
       {
-        id: 'g-msg-1',
+        id: 'dev-msg-1',
         sender: 'agent',
-        senderName: 'Gravito',
-        content: 'AI Systems Engineer Gravito online on Antigravity. Full tool surface, MCP ecosystem, and workbench architecture verified.',
-        tokens: 184,
-        latencyMs: 290,
-        timestamp: '10:14 AM',
-      },
-    ],
-    scheduledTasks: [
-      { id: 'task-4', name: 'MCP Health & Garage Door Audit', cron: '0 */6 * * *', active: true },
-    ],
-  },
-  {
-    id: 'agent-humano',
-    key: 'humano',
-    name: 'Humano',
-    runtime: 'hermes',
-    sessionName: 'humano/design-tokens#302',
-    sessionId: 'ses-humano-302',
-    status: 'online',
-    viewMode: 'chat',
-    selectedModel: 'nah-reasoning-combo',
-    permissionsMode: 'Supervised',
-    gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'humano/design-tokens',
-      branch: 'humano/design',
-      modified: 4,
-      staged: 12,
-      untracked: 35,
-      divergence: 0,
-    },
-    messages: [
-      {
-        id: 'h-msg-1',
-        sender: 'agent',
-        senderName: 'Humano',
-        content: 'Humano active in Hermes. Design tokens, brand guidelines, and community operations aligned with the latest Figma design system.',
-        tokens: 156,
-        latencyMs: 380,
-        timestamp: '10:14 AM',
+        senderName: 'Developer',
+        content: 'Lead Developer ready for implementation, refactoring, and debugging.',
+        timestamp: 'Ready',
       },
     ],
   },
   {
-    id: 'agent-curso',
-    key: 'curso',
-    name: 'Curso',
-    runtime: 'cursor-agent',
-    sessionName: 'curso/ide-patch#088',
-    sessionId: 'ses-curso-088',
+    id: 'agent-reviewer',
+    key: 'reviewer',
+    name: 'Reviewer',
+    runtime: 'api',
+    sessionName: 'reviewer/session#301',
+    sessionId: 'ses-reviewer-301',
     status: 'online',
     viewMode: 'chat',
-    selectedModel: 'curso-operations',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
     permissionsMode: 'Supervised',
     gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'curso/ide-patch',
-      branch: 'curso/editor',
-      modified: 1,
-      staged: 4,
-      untracked: 8,
+      workspace: 'workspace',
+      worktree: 'local',
+      branch: 'main',
+      modified: 0,
+      staged: 0,
+      untracked: 0,
       divergence: 0,
     },
     messages: [
       {
-        id: 'c-msg-1',
+        id: 'rev-msg-1',
         sender: 'agent',
-        senderName: 'Curso',
-        content: 'Curso connected via Cursor IDE. Ready for editor tasks, quick inline repairs, and workspace diagnostics.',
-        tokens: 132,
-        latencyMs: 250,
-        timestamp: '10:14 AM',
+        senderName: 'Reviewer',
+        content: 'Code Reviewer & Security Specialist ready to audit diffs, edge cases, and vulnerabilities.',
+        timestamp: 'Ready',
       },
     ],
   },
   {
-    id: 'agent-astro',
-    key: 'astro',
-    name: 'Astro',
-    runtime: 'hermes',
-    sessionName: 'astro/arch-ideation#501',
-    sessionId: 'ses-astro-501',
+    id: 'agent-researcher',
+    key: 'researcher',
+    name: 'Researcher',
+    runtime: 'api',
+    sessionName: 'researcher/session#401',
+    sessionId: 'ses-researcher-401',
     status: 'online',
     viewMode: 'chat',
-    selectedModel: 'astro-primary',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
     permissionsMode: 'Supervised',
     gitStatus: {
-      workspace: 'notahuman',
-      worktree: 'astro/arch-ideation',
-      branch: 'astro/ideation',
-      modified: 1,
-      staged: 2,
-      untracked: 6,
+      workspace: 'workspace',
+      worktree: 'local',
+      branch: 'main',
+      modified: 0,
+      staged: 0,
+      untracked: 0,
       divergence: 0,
     },
     messages: [
       {
-        id: 'a-msg-1',
+        id: 'res-msg-1',
         sender: 'agent',
-        senderName: 'Astro',
-        content: 'AI Systems Architect Astro online on Hermes Gateway. Ready for architecture planning, roadmap design, and creative ideation.',
-        tokens: 160,
-        latencyMs: 340,
-        timestamp: '10:14 AM',
+        senderName: 'Researcher',
+        content: 'Technical Researcher ready for root-cause investigation, API lookups, and trade-off analysis.',
+        timestamp: 'Ready',
+      },
+    ],
+  },
+  {
+    id: 'agent-tester',
+    key: 'tester',
+    name: 'QA Engineer',
+    runtime: 'api',
+    sessionName: 'tester/session#501',
+    sessionId: 'ses-tester-501',
+    status: 'online',
+    viewMode: 'chat',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
+    permissionsMode: 'Supervised',
+    gitStatus: {
+      workspace: 'workspace',
+      worktree: 'local',
+      branch: 'main',
+      modified: 0,
+      staged: 0,
+      untracked: 0,
+      divergence: 0,
+    },
+    messages: [
+      {
+        id: 'test-msg-1',
+        sender: 'agent',
+        senderName: 'QA Engineer',
+        content: 'QA Engineer ready for test plans, unit/integration test generation, and edge-case verification.',
+        timestamp: 'Ready',
+      },
+    ],
+  },
+  {
+    id: 'agent-devops',
+    key: 'devops',
+    name: 'DevOps',
+    runtime: 'api',
+    sessionName: 'devops/session#601',
+    sessionId: 'ses-devops-601',
+    status: 'online',
+    viewMode: 'chat',
+    selectedModel: 'anthropic/claude-3.5-sonnet',
+    permissionsMode: 'Supervised',
+    gitStatus: {
+      workspace: 'workspace',
+      worktree: 'local',
+      branch: 'main',
+      modified: 0,
+      staged: 0,
+      untracked: 0,
+      divergence: 0,
+    },
+    messages: [
+      {
+        id: 'ops-msg-1',
+        sender: 'agent',
+        senderName: 'DevOps',
+        content: 'DevOps Engineer ready for CI/CD workflows, Docker, deployment, and observability.',
+        timestamp: 'Ready',
       },
     ],
   },
@@ -223,16 +201,16 @@ const INITIAL_STATE: WorkbenchState = {
   layoutMode: 'grid',
   sessionMode: 'independent',
   agents: CANONICAL_AGENTS,
-  panelSlots: ['uno', 'omo', 'gravito', 'humano'],
+  panelSlots: ['architect', 'developer', 'reviewer', 'researcher'],
   panelSizes: [50, 50],
-  focusedAgentId: 'agent-uno',
+  focusedAgentId: 'agent-architect',
   activeDrawerAgentId: null,
-  isOnboarded: true,
+  isOnboarded: false,
   settings: DEFAULT_SETTINGS,
   remoteInfo: {
     port: 4545,
-    shareCode: 'NAH777',
-    currentSessionUrl: 'http://127.0.0.1:4545/?session=uno',
+    shareCode: 'AGNT01',
+    currentSessionUrl: 'http://127.0.0.1:4545/?session=architect',
     workspaceUrl: 'http://127.0.0.1:4545/',
   },
 };
@@ -244,34 +222,20 @@ export function useWorkbenchState() {
   const [showSettings, setShowSettings] = useState<boolean>(false);
   const [diagnosticResults, setDiagnosticResults] = useState<DiagnosticCheckResult | undefined>(undefined);
   const [availableModels, setAvailableModels] = useState<string[]>([
-    'astro-primary',
-    'curso-operations',
-    'curso-testing',
-    'nah-system-one-combo',
-    'nah-general-combo',
-    'nah-coding-combo',
-    'nah-reasoning-combo',
-    'nah-cron-combo',
-    'nah-vision-combo',
-    'nah-cron-system-one',
-    'nah-services-combo',
-    'nah-cron-light',
-    'nah-cron-medium',
-    'nah-memory-combo',
-    'nah-open-design-combo',
-    'nah-graphify-combo',
-    'nah-instructo-combo',
-    'nah-reports-combo',
-    'static-best-coding',
-    'static-best-reasoning',
-    'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b',
-    'cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    'anthropic/claude-3.5-sonnet',
+    'anthropic/claude-3.7-sonnet',
+    'openai/gpt-4o',
+    'openai/o3-mini',
+    'google/gemini-2.5-flash',
+    'deepseek/deepseek-r1',
   ]);
   const [discoveredAgents, setDiscoveredAgents] = useState<{ key: string; name: string; runtime: string; role: string; detected: boolean }[]>([]);
   const [mcpServers, setMcpServers] = useState<DiscoveredMcpServer[]>([]);
+  const [systemScanReport, setSystemScanReport] = useState<any>(null);
+  const [workspaceContext, setWorkspaceContext] = useState<{ workspacePath: string; workspaceName: string } | null>(null);
   const [providerConfig, setProviderConfig] = useState<ProviderConfig>({
-    type: 'omniroute',
-    baseUrl: 'http://localhost:20128',
+    type: 'openrouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
   });
   const [providerTestResult, setProviderTestResult] = useState<ProviderTestResult | null>(null);
   const [isTestingProvider, setIsTestingProvider] = useState<boolean>(false);
@@ -312,16 +276,20 @@ export function useWorkbenchState() {
             setShowOnboarding(!restoredOnboarded);
             const payload = msg.payload;
 
-            // Detect stale legacy state (placeholder names or missing Gravito)
+            // Detect stale legacy state (placeholder names or legacy internal agents)
             const isStale =
               !payload.agents ||
+              payload.agents.length === 0 ||
               payload.agents.some(
-                (a) => a.name === 'Agent Name' || (a.sessionName && a.sessionName.includes('Extra Long Name'))
-              ) ||
-              !payload.agents.some((a) => a.key === 'gravito');
+                (a) =>
+                  a.name === 'Agent Name' ||
+                  a.key === 'uno' ||
+                  a.key === 'omo' ||
+                  (a.sessionName && a.sessionName.includes('Extra Long Name'))
+              );
 
             if (isStale) {
-              console.log('[Agento] Detected legacy/stale state; migrating to canonical ecosystem agents.');
+              console.log('[Agento] Initializing clean engineering roster.');
               const freshState: WorkbenchState = {
                 ...INITIAL_STATE,
                 settings: payload.settings ? { ...DEFAULT_SETTINGS, ...payload.settings } : DEFAULT_SETTINGS,
@@ -333,34 +301,10 @@ export function useWorkbenchState() {
                 payload: freshState,
               });
             } else {
-              const sanitizedAgents = (payload.agents && payload.agents.length > 0 ? payload.agents : INITIAL_STATE.agents).map((a: any) => {
-                let updated = { ...a };
-                if (a.key === 'omo' || a.key === 'humano' || a.key === 'astro' || a.key === 'uno') {
-                  updated.runtime = 'hermes';
-                } else if (a.key === 'gravito') {
-                  updated.runtime = 'antigravity';
-                } else if (a.key === 'curso') {
-                  updated.runtime = 'cursor-agent';
-                }
-                const isLegacyModel = !a.selectedModel ||
-                  a.selectedModel.startsWith('OmniRoute -') ||
-                  a.selectedModel.includes('Claude 3.7') ||
-                  a.selectedModel.includes('Assistant') ||
-                  a.selectedModel === 'undefined';
-                if (isLegacyModel) {
-                  let defaultM = 'nah-general-combo';
-                  if (a.key === 'omo') defaultM = 'nah-coding-combo';
-                  else if (a.key === 'gravito') defaultM = 'nah-services-combo';
-                  else if (a.key === 'humano') defaultM = 'nah-reasoning-combo';
-                  else if (a.key === 'astro') defaultM = 'astro-primary';
-                  else if (a.key === 'curso') defaultM = 'curso-operations';
-                  updated.selectedModel = defaultM;
-                }
-                if (!updated.permissionsMode || updated.permissionsMode === 'Selector Label') {
-                  updated.permissionsMode = 'Autonomous';
-                }
-                return updated;
-              });
+              const sanitizedAgents = (payload.agents || []).map((a: any) => ({
+                ...a,
+                permissionsMode: !a.permissionsMode || a.permissionsMode === 'Selector Label' ? 'Autonomous' : a.permissionsMode,
+              }));
 
               const migratedSettings: AgentoSettings | undefined = payload.settings
                 ? {
@@ -393,7 +337,35 @@ export function useWorkbenchState() {
             const combos = msg.payload.combos || [];
             const frontier = msg.payload.models || [];
             const merged = Array.from(new Set([...combos, ...frontier]));
-            setAvailableModels(merged);
+            if (merged.length > 0) {
+              setAvailableModels(merged);
+              setState((prev) => ({
+                ...prev,
+                agents: prev.agents.map((a) =>
+                  merged.includes(a.selectedModel) ? a : { ...a, selectedModel: merged[0] }
+                ),
+              }));
+            }
+          }
+          break;
+        case 'SYSTEM_SCAN_RESULT':
+          if (msg.payload) {
+            setSystemScanReport(msg.payload);
+          }
+          break;
+        case 'WORKSPACE_CONTEXT_UPDATE':
+          if (msg.payload) {
+            setWorkspaceContext({
+              workspacePath: msg.payload.workspacePath,
+              workspaceName: msg.payload.workspaceName,
+            });
+            setState((prev) => ({
+              ...prev,
+              agents: prev.agents.map((a) => ({
+                ...a,
+                gitStatus: msg.payload.gitStatus,
+              })),
+            }));
           }
           break;
         case 'AVAILABLE_AGENTS_UPDATE':
@@ -649,6 +621,17 @@ export function useWorkbenchState() {
     let targetModel: string | undefined;
     let dispatchText = text;
     let routedFromKey: string | undefined;
+    let historyPayload: { role: 'user' | 'assistant'; content: string }[] = [];
+
+    const buildHistory = (msgs: AgentConfig['messages']) =>
+      msgs
+        .filter((m) => m.sender === 'user' || m.sender === 'agent')
+        .filter((m) => !m.id.endsWith('-msg-1'))
+        .slice(-20)
+        .map((m) => ({
+          role: (m.sender === 'user' ? 'user' : 'assistant') as 'user' | 'assistant',
+          content: m.content,
+        }));
 
     setState((prev) => {
       const sourceAgent = prev.agents.find((a) => a.id === agentId || a.key === agentId);
@@ -665,6 +648,7 @@ export function useWorkbenchState() {
         targetModel = mentionedAgent.selectedModel;
         dispatchText = mentionMatch![2].trim();
         routedFromKey = sourceAgent.key;
+        historyPayload = buildHistory(mentionedAgent.messages);
 
         const sourceUserMsg = {
           id: `usr-${Date.now()}`,
@@ -702,6 +686,7 @@ export function useWorkbenchState() {
       }
 
       targetModel = sourceAgent?.selectedModel;
+      historyPayload = sourceAgent ? buildHistory(sourceAgent.messages) : [];
       const userMsg = {
         id: `usr-${Date.now()}`,
         sender: 'user' as const,
@@ -729,6 +714,7 @@ export function useWorkbenchState() {
         model: targetModel,
         attachments,
         routedFrom: routedFromKey,
+        history: historyPayload,
       },
     });
   }, [vscode]);
@@ -772,9 +758,58 @@ export function useWorkbenchState() {
     });
   }, [vscode]);
 
-  const forkSession = useCallback((agentId: string) => {
-    vscode.postMessage({ type: 'FORK_SESSION', payload: { agentId } });
+  const forkSession = useCallback((agentIdOrKey: string) => {
+    setState((prev) => {
+      const target = agentIdOrKey.replace('agent-', '');
+      const updatedAgents = prev.agents.map((a) => {
+        if (a.id !== agentIdOrKey && a.key !== target && a.key !== agentIdOrKey) return a;
+        const forkNum = Math.floor(100 + Math.random() * 900);
+        const oldName = a.sessionName;
+        return {
+          ...a,
+          sessionId: `ses-${a.key}-fork-${Date.now().toString(36)}`,
+          sessionName: `${a.key}/fork#${forkNum}`,
+          messages: [
+            ...a.messages,
+            {
+              id: `fork-${Date.now()}`,
+              sender: 'system' as const,
+              senderName: 'Session',
+              content: `Forked from ${oldName}. Full conversation context preserved.`,
+              timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+            },
+          ],
+        };
+      });
+      const newState = { ...prev, agents: updatedAgents };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+    vscode.postMessage({ type: 'FORK_SESSION', payload: { agentId: agentIdOrKey } });
   }, [vscode]);
+
+  const deleteMessage = useCallback((agentId: string, messageId: string) => {
+    setState((prev) => {
+      const updatedAgents = prev.agents.map((a) => {
+        if (a.id !== agentId && a.key !== agentId) return a;
+        return {
+          ...a,
+          messages: a.messages.filter((m) => m.id !== messageId),
+        };
+      });
+      const newState = { ...prev, agents: updatedAgents };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+  }, [vscode]);
+
+  const retryMessage = useCallback((agentId: string, messageId: string) => {
+    const agent = state.agents.find((a) => a.id === agentId || a.key === agentId);
+    const msg = agent?.messages.find((m) => m.id === messageId);
+    if (msg && msg.content) {
+      sendMessageToAgent(agentId, msg.content);
+    }
+  }, [state.agents, sendMessageToAgent]);
 
   const newSession = useCallback((agentIdOrKey: string) => {
     setState((prev) => {
@@ -833,7 +868,7 @@ export function useWorkbenchState() {
       const newState: WorkbenchState = {
         ...prev,
         agents: CANONICAL_AGENTS,
-        panelSlots: ['uno', 'omo', 'gravito', 'humano'],
+        panelSlots: ['architect', 'developer', 'reviewer', 'researcher'],
       };
       vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
       return newState;
@@ -841,8 +876,20 @@ export function useWorkbenchState() {
   }, [vscode]);
 
   const exportSession = useCallback((agentId?: string) => {
-    vscode.postMessage({ type: 'EXPORT_SESSION', payload: { agentId } });
-  }, [vscode]);
+    const targets = agentId
+      ? state.agents.filter((a) => a.id === agentId || a.key === agentId)
+      : state.agents.filter((a) => state.panelSlots.includes(a.key));
+    const markdown = targets
+      .map((a) => {
+        const header = `# ${a.name} (${a.sessionName})\nModel: \`${a.selectedModel}\`\n`;
+        const body = a.messages
+          .map((m) => `### ${m.sender === 'user' ? 'User' : m.senderName || a.name} (${m.timestamp})\n\n${m.content}\n`)
+          .join('\n---\n\n');
+        return `${header}\n${body}`;
+      })
+      .join('\n\n========================================\n\n');
+    vscode.postMessage({ type: 'EXPORT_SESSION', payload: { agentId, markdown } });
+  }, [state.agents, state.panelSlots, vscode]);
 
   const findInSession = useCallback((agentId?: string) => {
     vscode.postMessage({ type: 'FIND_IN_SESSION', payload: { agentId } });
@@ -852,11 +899,11 @@ export function useWorkbenchState() {
     const info = state.remoteInfo;
     let textToCopy = '';
     if (target === 'session') {
-      textToCopy = info?.currentSessionUrl || `http://127.0.0.1:4545/?session=${agentId || 'uno'}`;
+      textToCopy = info?.currentSessionUrl || `http://127.0.0.1:4545/?session=${agentId || 'architect'}`;
     } else if (target === 'workspace') {
       textToCopy = info?.workspaceUrl || 'http://127.0.0.1:4545/';
     } else {
-      textToCopy = info?.shareCode || 'NAH777';
+      textToCopy = info?.shareCode || 'AGNT01';
     }
 
     if (navigator.clipboard) {
@@ -904,7 +951,11 @@ export function useWorkbenchState() {
     runDiagnostics,
     mcpServers,
     refreshMcpServers,
+    systemScanReport,
+    workspaceContext,
     broadcastToTeam,
+    deleteMessage,
+    retryMessage,
     completeOnboarding,
     setLayoutMode,
     setSessionMode,

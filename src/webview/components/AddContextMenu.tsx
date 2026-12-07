@@ -9,34 +9,36 @@ import {
   IconArrowRightS,
 } from './FigmaIcons';
 
+import { DiscoveredMcpServer } from '../types/workbench';
+
 interface AddContextMenuProps {
   isOpen: boolean;
   onClose: () => void;
   onSelectContext: (type: string, detail?: string) => void;
+  mcpServers?: DiscoveredMcpServer[];
 }
 
 export const AddContextMenu: React.FC<AddContextMenuProps> = ({
   isOpen,
   onClose,
   onSelectContext,
+  mcpServers = [],
 }) => {
   if (!isOpen) return null;
 
   const [activeSubmenu, setActiveSubmenu] = useState<'skills' | 'connectors' | null>(null);
 
   const skillsList = [
-    { name: 'nah-figma', desc: 'Figma Token Sync & Bridge' },
-    { name: 'nah-remember', desc: 'Long-term Memory' },
-    { name: 'nah-knows', desc: 'Codebase Knowledge Base' },
-    { name: 'nah-garage-door', desc: 'SSoT Capability Broker' },
+    { name: 'code-review', desc: 'Security, edge-case & maintainability audit' },
+    { name: 'refactor', desc: 'Clean modular refactor with zero behavior change' },
+    { name: 'unit-tests', desc: 'Generate comprehensive unit & edge-case tests' },
+    { name: 'architecture', desc: 'System design & trade-off analysis' },
   ];
 
-  const connectorsList = [
-    { name: 'Brave Search', desc: 'Web Search API' },
-    { name: 'GitHub MCP', desc: 'Repo & PR Management' },
-    { name: 'Desktop Commander', desc: 'System Operations' },
-    { name: 'Playwright', desc: 'Browser Automation' },
-  ];
+  const connectorsList =
+    mcpServers.length > 0
+      ? mcpServers.map((s) => ({ name: s.name, desc: s.description || s.transport }))
+      : [{ name: 'No MCPs configured', desc: 'Add servers in ~/.cursor/mcp.json' }];
 
   return (
     <>

@@ -1,14 +1,12 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { AgentConfig, SessionMode, TeamConfig } from '../types/workbench';
+import { AgentConfig, DiscoveredMcpServer, SessionMode, TeamConfig } from '../types/workbench';
 import {
   IconAddCircle,
   IconArrowDownS2,
-  IconVoiceprint,
   IconSendPlane,
   IconFolder,
   IconGitBranch,
   IconFileCopy,
-  IconFileCopy1,
   IconArrowGoBack,
   IconDeleteBin6,
   IconShareForward2,
@@ -20,10 +18,13 @@ interface AgentChatViewProps {
   agent: AgentConfig;
   allAgents?: { key: string; name: string; runtime: string }[];
   availableModels?: string[];
+  mcpServers?: DiscoveredMcpServer[];
   sessionMode?: SessionMode;
   teamConfig?: TeamConfig;
   onSendMessage: (text: string, attachments?: any[]) => void;
   onBroadcastTeam?: (text: string) => void;
+  onDeleteMessage?: (messageId: string) => void;
+  onRetryMessage?: (messageId: string) => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork?: () => void;
@@ -41,17 +42,19 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   agent,
   allAgents = [],
   availableModels,
+  mcpServers = [],
   sessionMode,
   teamConfig,
   onSendMessage,
   onBroadcastTeam,
+  onDeleteMessage,
+  onRetryMessage,
   onSelectModel,
   onSelectPermissions,
   onFork,
   gitStatus,
 }) => {
   const [inputText, setInputText] = useState('');
-  const [isRecording, setIsRecording] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [expandedCot, setExpandedCot] = useState<Record<string, boolean>>({});
   const [showModelMenu, setShowModelMenu] = useState(false);
@@ -153,7 +156,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
     } else if (type === 'file') {
       setInputText((prev) => prev + (prev ? ' ' : '') + '@file:');
     } else if (type === 'skill') {
-      setInputText((prev) => prev + (prev ? ' ' : '') + `Use skill /${detail || 'nah-figma'} `);
+      setInputText((prev) => prev + (prev ? ' ' : '') + `/${detail || 'code-review'} `);
     } else if (type === 'connector') {
       setInputText((prev) => prev + (prev ? ' ' : '') + `Query connector: ${detail} `);
     } else if (type === 'actions') {
@@ -164,28 +167,12 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   };
 
   const effectiveModels = availableModels && availableModels.length > 0 ? availableModels : [
-    'astro-primary',
-    'curso-operations',
-    'curso-testing',
-    'nah-system-one-combo',
-    'nah-general-combo',
-    'nah-coding-combo',
-    'nah-reasoning-combo',
-    'nah-cron-combo',
-    'nah-vision-combo',
-    'nah-cron-system-one',
-    'nah-services-combo',
-    'nah-cron-light',
-    'nah-cron-medium',
-    'nah-memory-combo',
-    'nah-open-design-combo',
-    'nah-graphify-combo',
-    'nah-instructo-combo',
-    'nah-reports-combo',
-    'static-best-coding',
-    'static-best-reasoning',
-    'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b',
-    'cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
+    'anthropic/claude-3.5-sonnet',
+    'anthropic/claude-3.7-sonnet',
+    'openai/gpt-4o',
+    'openai/o3-mini',
+    'google/gemini-2.5-flash',
+    'deepseek/deepseek-r1',
   ];
 
   const combosList = effectiveModels.filter(
@@ -261,10 +248,11 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
 
               {/* Message Footer Meta (tokens, latency, icons) */}
               <div className="bubble-meta" data-name="message-stats">
-                {msg.sender === 'user' && (
+                {onDeleteMessage && (
                   <button
                     type="button"
                     className="meta-action-btn"
+                    onClick={() => onDeleteMessage(msg.id)}
                     title="Delete message"
                     data-name="delete-bin-6"
                   >
@@ -272,12 +260,16 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                   </button>
                 )}
 
-                <span className="bubble-tokens">
-                  {msg.tokens ? `${msg.tokens.toLocaleString()} tokens` : '12,545 tokens'}
-                </span>
-                <span className="bubble-latency">
-                  {msg.latencyMs ? `${(msg.latencyMs / 1000).toFixed(1)}s` : '0.5s'}
-                </span>
+                {msg.tokens ? (
+                  <span className="bubble-tokens">
+                    {msg.tokens.toLocaleString()} tokens
+                  </span>
+                ) : null}
+                {msg.latencyMs ? (
+                  <span className="bubble-latency">
+                    {(msg.latencyMs / 1000).toFixed(1)}s
+                  </span>
+                ) : null}
 
                 <button
                   type="button"
@@ -289,11 +281,12 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                   <IconFileCopy size={11} color={copiedId === msg.id ? '#2ead25' : '#939698'} />
                 </button>
 
-                {msg.sender === 'user' ? (
+                {msg.sender === 'user' && onRetryMessage ? (
                   <button
                     type="button"
                     className="meta-action-btn"
-                    title="Retry / Go Back"
+                    onClick={() => onRetryMessage(msg.id)}
+                    title="Retry message"
                     data-name="arrow-go-back"
                   >
                     <IconArrowGoBack size={11} color="#939698" />
@@ -302,10 +295,11 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                   <button
                     type="button"
                     className="meta-action-btn"
-                    title="Share / External"
+                    onClick={() => handleCopy(`**${msg.senderName || agent.name}**:\n\n${msg.content}`, msg.id)}
+                    title="Copy formatted Markdown"
                     data-name="share-forward-2"
                   >
-                    <IconShareForward2 size={11} color="#939698" />
+                    <IconShareForward2 size={11} color={copiedId === msg.id ? '#2ead25' : '#939698'} />
                   </button>
                 )}
               </div>
@@ -323,17 +317,17 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
             <IconFolder size={12} color="#939698" className="composer-folder-icon" />
             <span className="composer-git-path-text">
               {agent.gitStatus
-                ? `${agent.gitStatus.workspace} / ${agent.gitStatus.worktree}`
-                : 'notahuman / agent-name / worktree-name / branch-name'}
+                ? `${agent.gitStatus.workspace} / ${agent.gitStatus.branch}`
+                : 'workspace / main'}
             </span>
           </div>
 
           <div className="composer-git-right">
             <div className="composer-git-stats" data-name="git-stats">
-              <span className="stat-mod">*{agent.gitStatus?.modified ?? 14}</span>
-              <span className="stat-add">+{agent.gitStatus?.staged ?? 28}</span>
-              <span className="stat-untrack">!{agent.gitStatus?.untracked ?? 253}</span>
-              <span className="stat-div">?{agent.gitStatus?.divergence ?? 3318}</span>
+              <span className="stat-mod">*{agent.gitStatus?.modified ?? 0}</span>
+              <span className="stat-add">+{agent.gitStatus?.staged ?? 0}</span>
+              <span className="stat-untrack">!{agent.gitStatus?.untracked ?? 0}</span>
+              <span className="stat-div">?{agent.gitStatus?.divergence ?? 0}</span>
             </div>
 
             <button
@@ -371,7 +365,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
             ref={textareaRef}
             rows={2}
             className="composer-textarea"
-            placeholder={isRecording ? 'Listening for voice input...' : 'Type your message or @agent to route...'}
+            placeholder="Type your message or @agent to route..."
             value={inputText}
             onChange={(e) => {
               setInputText(e.target.value);
@@ -400,6 +394,7 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                 isOpen={showAddContextMenu}
                 onClose={() => setShowAddContextMenu(false)}
                 onSelectContext={handleSelectContext}
+                mcpServers={mcpServers}
               />
             </div>
 
@@ -468,24 +463,28 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
 
               {showModelMenu && (
                 <div className="pill-dropdown-menu model-dropdown">
-                  <div className="dropdown-heading">OmniRoute Combos</div>
-                  {combosList.map((m) => (
-                    <div
-                      key={m}
-                      className={`pill-menu-item ${m === agent.selectedModel ? 'selected' : ''}`}
-                      onClick={() => {
-                        onSelectModel(m);
-                        setShowModelMenu(false);
-                      }}
-                    >
-                      <span>{m}</span>
-                      {m === agent.selectedModel && <span className="text-cyan ml-1">✓</span>}
-                    </div>
-                  ))}
+                  {combosList.length > 0 && (
+                    <>
+                      <div className="dropdown-heading">Gateway Combos</div>
+                      {combosList.map((m) => (
+                        <div
+                          key={m}
+                          className={`pill-menu-item ${m === agent.selectedModel ? 'selected' : ''}`}
+                          onClick={() => {
+                            onSelectModel(m);
+                            setShowModelMenu(false);
+                          }}
+                        >
+                          <span>{m}</span>
+                          {m === agent.selectedModel && <span className="text-cyan ml-1">✓</span>}
+                        </div>
+                      ))}
+                    </>
+                  )}
                   {providersList.length > 0 && (
                     <>
-                      <div className="dropdown-heading" style={{ marginTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '6px' }}>
-                        Direct Provider Models
+                      <div className="dropdown-heading" style={combosList.length > 0 ? { marginTop: '8px', borderTop: '1px solid rgba(255, 255, 255, 0.08)', paddingTop: '6px' } : undefined}>
+                        Available Models
                       </div>
                       {providersList.map((m) => (
                         <div
@@ -522,16 +521,6 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
                 Broadcast
               </button>
             )}
-            {/* Waveform Audio Voice Button */}
-            <button
-              type="button"
-              className={`icon-button voice-btn ${isRecording ? 'voice-active' : ''}`}
-              onClick={() => setIsRecording(!isRecording)}
-              title={isRecording ? 'Recording Voice...' : 'Voice Input (Waveform)'}
-              data-name="voiceprint"
-            >
-              <IconVoiceprint size={24} color={isRecording ? '#00f0ff' : '#0094D9'} />
-            </button>
 
             {/* Submit Paper Plane Line Icon Button */}
             <button

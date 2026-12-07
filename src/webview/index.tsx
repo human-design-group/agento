@@ -22,7 +22,11 @@ const App: React.FC = () => {
     runDiagnostics,
     mcpServers,
     refreshMcpServers,
+    systemScanReport,
+    workspaceContext,
     broadcastToTeam,
+    deleteMessage,
+    retryMessage,
     completeOnboarding,
     setLayoutMode,
     setSessionMode,
@@ -80,9 +84,13 @@ const App: React.FC = () => {
         availableModels={availableModels}
         mcpServers={mcpServers}
         onRefreshMcp={refreshMcpServers}
+        systemScanReport={systemScanReport}
+        workspaceContext={workspaceContext}
         onSwitchSlot={switchAgentSlot}
         onSendMessage={sendMessageToAgent}
         onBroadcastTeam={broadcastToTeam}
+        onDeleteMessage={deleteMessage}
+        onRetryMessage={retryMessage}
         onSelectModel={setAgentModel}
         onSelectPermissions={setAgentPermissions}
         onForkSession={forkSession}
@@ -94,7 +102,7 @@ const App: React.FC = () => {
         onClosePanel={closeAgentPanel}
         onCloseSlot={closeSlotIndex}
         onReorderSlots={reorderSlots}
-        onAddAgentClick={() => addAgentSlot('gravito')}
+        onAddAgentClick={() => addAgentSlot('architect')}
       />
 
       {showOnboarding && (
@@ -102,6 +110,7 @@ const App: React.FC = () => {
           availableAgents={state.agents}
           currentSlots={state.panelSlots}
           initialMode={state.sessionMode}
+          systemScanReport={systemScanReport}
           providerConfig={providerConfig}
           providerTestResult={providerTestResult}
           isTestingProvider={isTestingProvider}

@@ -1,77 +1,46 @@
-# Agento — Private Beta Tester Guide (macOS & Windows)
+# Agento — Public Beta Tester Guide (macOS, Windows & Linux)
 
-Welcome to the private beta of **Agento** (*Agent Workbench*) by **Human Design Group**!  
-Agento brings a unified multi-agent grid and mission control right inside your Cursor or VS Code editor on **macOS** and **Windows**.
+Welcome to the **Agento** (`v0.1.0-beta.1`) public beta by **Human Design Group**.
 
 ---
 
 ## 1. Prerequisites
-- **Cursor** (or VS Code) version `1.85.0` or higher (macOS or Windows).
-- Your standard coding tools (e.g. OpenClaw, Hermes, OpenCode, Claude, ChatGPT/Codex).
+- **Cursor** or **VS Code** (`1.85.0` or higher).
+- An API key for **OpenRouter**, **Anthropic**, **OpenAI**, or **Google Gemini** — **or** a local **Ollama** / **LM Studio** server running on your machine.
 
 ---
 
-## 2. Installation Instructions (macOS & Windows)
+## 2. Installation
 
-The provided **`agento-0.1.0.vsix`** package is a universal cross-platform extension.
+Download **`agento-0.1.0-beta.1.vsix`** from [GitHub Releases](https://github.com/human-design-group/agento/releases).
 
-### Method A: Install via Cursor Graphical Interface (Recommended)
-1. Open **Cursor**.
-2. Press `Cmd + Shift + X` (macOS) or `Ctrl + Shift + X` (Windows) to open the **Extensions** sidebar.
-3. Click the **`...`** (More Actions) menu at the very top right of the Extensions panel.
-4. Select **`Install from VSIX...`**.
-5. Browse and select the **`agento-0.1.0.vsix`** file.
-6. A notification will appear in the bottom right:  
-   `Extension 'agento-0.1.0.vsix' was successfully installed.`
-7. **Important:** Run `Developer: Reload Window` (`Cmd+R` / `Ctrl+R`) to refresh Cursor's extension host.
+### Option A: Cursor / VS Code UI
+1. Press `Cmd+Shift+X` (macOS) or `Ctrl+Shift+X` (Windows/Linux) to open **Extensions**.
+2. Click **`...`** (top-right of Extensions panel) → **Install from VSIX...**.
+3. Select `agento-0.1.0-beta.1.vsix`.
+4. Run **Developer: Reload Window** (`Cmd+R` / `Ctrl+R`).
 
-### Method B: Install via Terminal / PowerShell
-- **On macOS (Terminal):**
-  ```bash
-  cursor --install-extension agento-0.1.0.vsix --force
-  ```
-- **On Windows (PowerShell or Command Prompt):**
-  ```powershell
-  cursor --install-extension .\agento-0.1.0.vsix --force
-  ```
+### Option B: Terminal / PowerShell
+```bash
+cursor --install-extension agento-0.1.0-beta.1.vsix --force
+```
 
 ---
 
-## 3. Opening Agento
-
-1. Open the Command Palette:
-   - **macOS:** `Cmd + Shift + P` (Shortcut: `Cmd + Option + N`)
-   - **Windows:** `Ctrl + Shift + P` (Shortcut: `Ctrl + Alt + N`)
-2. Select: **`Agento: Open Agent Workbench`**.
+## 3. Opening & Configuring Agento
+1. Open the Command Palette (`Cmd+Shift+P` / `Ctrl+Shift+P`) and run **Agento: Open Agent Workbench** (or press `Cmd+Option+N` / `Ctrl+Alt+N`).
+2. Follow the **5-Step Onboarding Wizard** to select your model provider, paste your API key (stored in your OS Keychain via `SecretStorage`), and click **Test Connection**.
 
 ---
 
-## 4. Key Workflows to Test
-
-### 1. Dynamic Layouts & Resizing
-- Use the layout picker in the top toolbar to switch between:
-  - **Vertical Columns (1x4)**
-  - **2x2 Grid**
-  - **3-Column Split**
-  - **Horizontal Rows**
-  - **1x1 Focus Mode**
-- Drag the gutters between panels to test fluid resizing.
-
-### 2. Live Chat & Code Prompting
-- Ask coding questions in the agent panels.
-- Click the **`+` (Add Media and Context)** button next to the composer to attach files, actions, skills, or connectors.
-
-### 3. Session & Remote Mirroring
-- Open the **More (...)** menu in the top right.
-- Click **Copy Session URL** or **Copy Share Code** to mirror the workbench in an external browser or mobile device on your local network (running on port `4545`).
+## 4. Workflows to Test
+1. **Multi-Panel Layouts & Drag-to-Reorder**: Switch between Grid, Vertical, Horizontal, Split-3, and Focus layouts; drag resize gutters and panel headers.
+2. **Multi-Turn Chat & Model Switching**: Chat in any panel, switch models from the composer pill, delete or retry messages, and export Markdown transcripts via the `...` menu.
+3. **`@agent` Mention Routing**: Type `@` in any composer to autocomplete peer agents (e.g., `@reviewer check this for edge cases`) and route across panels.
+4. **Team Mode**: Switch to **Team Mode** in the top bar to designate a Team Lead (`LEAD` badge) and test **Broadcast** or Lead-to-Member delegation.
+5. **Live MCP Portals & Diagnostics**: Open a panel's hamburger drawer → **Portals** to see your configured MCP servers, and open **Settings ⚙️ → Diagnostics & Backup** to verify live provider and workspace checks.
 
 ---
 
-## 5. Feedback & Issue Reporting
-If you notice any UI glitches, layout clipping, or behavior bugs on either macOS or Windows, please share:
-1. OS (e.g. macOS Sonoma / Windows 11) & Cursor Version.
-2. The active layout mode.
-3. Console errors from `Help -> Toggle Developer Tools -> Console` (if any).
-
-Thank you for helping us test Agento!
-
+## 5. Reporting Issues
+Please open an issue at [github.com/human-design-group/agento/issues](https://github.com/human-design-group/agento/issues) with your OS, Cursor/VS Code version, active provider, and any console errors from `Help → Toggle Developer Tools → Console`.

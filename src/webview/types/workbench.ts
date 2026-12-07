@@ -100,7 +100,7 @@ export type WebviewToHostMessage =
   | { type: 'CHECK_DIAGNOSTICS' }
   | { type: 'REFRESH_MCP_SERVERS' }
   | { type: 'LOG'; payload: { level: 'info' | 'warn' | 'error'; message: string } }
-  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; attachments?: any[]; routedFrom?: string } }
+  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; attachments?: any[]; routedFrom?: string; history?: { role: 'user' | 'assistant'; content: string }[] } }
   | { type: 'BROADCAST_MESSAGE'; payload: { text: string; targetAgentIds: string[] } }
   | { type: 'FORK_SESSION'; payload: { agentId: string } }
   | { type: 'NEW_SESSION'; payload: { agentId: string } }
@@ -109,7 +109,7 @@ export type WebviewToHostMessage =
   | { type: 'OPEN_NATIVE_APP'; payload: { agentId: string } }
   | { type: 'EXECUTE_COMMAND'; payload: { command: string } }
   | { type: 'SET_SESSION_MODE'; payload: { mode: SessionMode; teamConfig?: TeamConfig } }
-  | { type: 'EXPORT_SESSION'; payload: { agentId?: string } }
+  | { type: 'EXPORT_SESSION'; payload: { agentId?: string; markdown?: string } }
   | { type: 'DUPLICATE_SESSION'; payload: { agentId?: string } }
   | { type: 'FIND_IN_SESSION'; payload: { agentId?: string } }
   | { type: 'CLOSE_AGENT_PANEL'; payload: { agentId: string } }
@@ -170,6 +170,7 @@ export type HostToWebviewMessage =
   | { type: 'SETTINGS_UPDATED'; payload: AgentoSettings }
   | { type: 'DIAGNOSTICS_RESULT'; payload: DiagnosticCheckResult }
   | { type: 'MCP_SERVERS_UPDATE'; payload: { servers: DiscoveredMcpServer[] } }
+  | { type: 'WORKSPACE_CONTEXT_UPDATE'; payload: { workspacePath: string; workspaceName: string; gitStatus: GitStatusInfo } }
   | { type: 'OPEN_SETTINGS' }
   | { type: 'OPEN_WALKTHROUGH' }
   | { type: 'AGENT_STATUS_UPDATE'; payload: { agentId: string; status: AgentStatus } }

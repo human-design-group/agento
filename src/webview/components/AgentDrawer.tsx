@@ -10,62 +10,17 @@ interface AgentDrawerProps {
   onOpenNativeApp: () => void;
   mcpServers?: DiscoveredMcpServer[];
   onRefreshMcp?: () => void;
+  systemScanReport?: { clis?: { id: string; name: string; installed: boolean; path?: string }[]; gateways?: { id: string; name: string; url: string; active: boolean }[] } | null;
+  workspaceContext?: { workspacePath: string; workspaceName: string } | null;
 }
 
 const DRAWER_TABS = [
   { id: 'sessions', label: 'Sessions', icon: MessageSquare },
   { id: 'activity', label: 'Activity', icon: Activity },
   { id: 'portals', label: 'Portals', icon: Globe },
-  { id: 'plugins', label: 'Plugins', icon: Puzzle },
-  { id: 'apps', label: 'Apps', icon: LayoutGrid },
+  { id: 'plugins', label: 'CLIs', icon: Puzzle },
+  { id: 'apps', label: 'Gateways', icon: LayoutGrid },
   { id: 'workboard', label: 'Workboard', icon: CheckSquare },
-];
-
-const DEFAULT_PROJECTS = [
-  {
-    id: 'proj-1',
-    name: 'Agent Workbench',
-    totalSessions: 14,
-    sessions: [
-      { id: 's1', name: 'Milestone 1 · Layout Precision', updatedAt: '10m ago' },
-      { id: 's2', name: 'Figma Token Extraction', updatedAt: '1h ago' },
-      { id: 's3', name: 'ACP Protocol Wiring', updatedAt: '3h ago' },
-      { id: 's4', name: 'Superpowers TDD Harness', updatedAt: '1d ago' },
-      { id: 's5', name: 'VSIX Release Pipeline', updatedAt: '2d ago' },
-    ]
-  },
-  {
-    id: 'proj-2',
-    name: 'Giotto',
-    totalSessions: 8,
-    sessions: [
-      { id: 'g1', name: 'Design System Tokens', updatedAt: '4h ago' },
-      { id: 'g2', name: 'Canvas Visual Engine', updatedAt: '1d ago' },
-    ]
-  },
-  {
-    id: 'proj-3',
-    name: 'Sapien',
-    totalSessions: 19,
-    sessions: [
-      { id: 'sp1', name: 'Trading Platform Scoping', updatedAt: '2d ago' },
-      { id: 'sp2', name: 'Genomics & Intelligence Bridge', updatedAt: '3d ago' },
-    ]
-  },
-  {
-    id: 'proj-4',
-    name: 'PāGōPāGō',
-    totalSessions: 6,
-    sessions: [
-      { id: 'p1', name: 'Commerce Workflow Engine', updatedAt: '4d ago' },
-    ]
-  }
-];
-
-const DEFAULT_TASKS = [
-  { id: 't1', name: 'Overnight Maintenance & Compaction', cron: 'Daily 3:00 AM' },
-  { id: 't2', name: 'Weekly Skill Audit & Sync', cron: 'Sunday 4:00 AM' },
-  { id: 't3', name: 'Heartbeat Control-Plane Check', cron: 'Every 30m' },
 ];
 
 export const AgentDrawer: React.FC<AgentDrawerProps> = ({
@@ -76,15 +31,17 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
   onOpenNativeApp,
   mcpServers = [],
   onRefreshMcp,
+  systemScanReport,
+  workspaceContext,
 }) => {
   const [activeTab, setActiveTab] = useState('sessions');
-  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({ 'proj-1': true });
 
   if (!isOpen) return null;
 
-  const toggleProject = (id: string) => {
-    setExpandedProjects((prev) => ({ ...prev, [id]: !prev[id] }));
-  };
+  const activityEvents = (agent.messages || [])
+    .filter((m) => (m.toolCalls && m.toolCalls.length > 0) || m.sender === 'system')
+    .slice(-10)
+    .reverse();
 
   return (
     <div className="agent-drawer-overlay" onClick={onClose}>
@@ -123,11 +80,11 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
         <div className="drawer-body">
           {activeTab === 'sessions' && (
             <>
-              {/* Conversation History Section */}
+              {/* Active Session Section */}
               <div className="drawer-section">
                 <div className="section-title">
                   <Clock size={12} />
-                  <span>Conversation History</span>
+                  <span>Active Session</span>
                 </div>
                 <div className="session-list">
                   <div
@@ -138,83 +95,25 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
                     <span className="session-item-name">{agent.sessionName}</span>
                     <span className="session-item-tag">Active</span>
                   </div>
-                  <div className="session-item">
-                    <MessageSquare size={11} />
-                    <span className="session-item-name">Session 00 · System Bootstrap</span>
-                    <span className="session-item-time">2h ago</span>
-                  </div>
                 </div>
               </div>
 
-              {/* Scheduled Tasks Section */}
-              <div className="drawer-section">
-                <div className="section-title">
-                  <Calendar size={12} />
-                  <span>Scheduled Tasks</span>
-                </div>
-                <div className="task-list">
-                  {DEFAULT_TASKS.map((t) => (
-                    <div key={t.id} className="task-item">
-                      <div className="task-dot" />
-                      <div className="task-info">
-                        <span className="task-name">{t.name}</span>
-                        <span className="task-cron">{t.cron}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-
-              {/* Projects Section */}
+              {/* Workspace Context */}
               <div className="drawer-section">
                 <div className="section-title">
                   <Folder size={12} />
-                  <span>Projects</span>
+                  <span>Open Workspace</span>
                 </div>
                 <div className="project-list">
-                  {DEFAULT_PROJECTS.map((proj) => {
-                    const isExpanded = !!expandedProjects[proj.id];
-                    return (
-                      <div key={proj.id} className="project-item-group">
-                        <div
-                          className="project-row"
-                          onClick={() => toggleProject(proj.id)}
-                        >
-                          <div className="project-row-left">
-                            {isExpanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-                            <Folder size={12} color="#94a3b8" />
-                            <span className="project-name">{proj.name}</span>
-                          </div>
-                          <span className="project-count">({proj.totalSessions})</span>
-                        </div>
-
-                        {isExpanded && (
-                          <div className="project-sub-sessions">
-                            {proj.sessions.slice(0, 5).map((s) => (
-                              <div
-                                key={s.id}
-                                className="sub-session-item"
-                                onClick={() => onSelectSession(s.id)}
-                              >
-                                <span className="sub-session-bullet">•</span>
-                                <span className="sub-session-name">{s.name}</span>
-                                <span className="sub-session-time">{s.updatedAt}</span>
-                              </div>
-                            ))}
-                            {proj.totalSessions > 5 && (
-                              <button
-                                type="button"
-                                className="show-all-btn"
-                                onClick={() => console.log('Show all for project', proj.name)}
-                              >
-                                Show all ({proj.totalSessions})
-                              </button>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })}
+                  <div className="project-row">
+                    <div className="project-row-left">
+                      <Folder size={12} color="#94a3b8" />
+                      <span className="project-name">
+                        {workspaceContext?.workspaceName || agent.gitStatus?.workspace || 'No Workspace Open'}
+                      </span>
+                    </div>
+                    <span className="project-count">{agent.gitStatus?.branch || 'main'}</span>
+                  </div>
                 </div>
               </div>
             </>
@@ -224,30 +123,32 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             <div className="drawer-section">
               <div className="section-title">
                 <Activity size={12} />
-                <span>Live Activity & Events</span>
+                <span>Live Activity & Tool Calls</span>
               </div>
               <div className="activity-feed">
-                <div className="activity-item">
-                  <div className="activity-bullet" />
-                  <div className="activity-text">
-                    <span className="activity-action">Tool execution complete:</span> nah-remember state synced
-                    <span className="activity-time">Just now</span>
+                {activityEvents.length === 0 ? (
+                  <div className="activity-item">
+                    <div className="activity-bullet" />
+                    <div className="activity-text">
+                      <span className="activity-action">No tool calls or delegations yet</span>
+                      <span className="activity-time">Send a message or @mention an agent to begin</span>
+                    </div>
                   </div>
-                </div>
-                <div className="activity-item">
-                  <div className="activity-bullet" />
-                  <div className="activity-text">
-                    <span className="activity-action">Context compacted:</span> 12.4k tokens saved
-                    <span className="activity-time">5m ago</span>
-                  </div>
-                </div>
-                <div className="activity-item">
-                  <div className="activity-bullet" />
-                  <div className="activity-text">
-                    <span className="activity-action">Branch switched:</span> main @ 1a15447
-                    <span className="activity-time">15m ago</span>
-                  </div>
-                </div>
+                ) : (
+                  activityEvents.map((m) => (
+                    <div key={m.id} className="activity-item">
+                      <div className="activity-bullet" />
+                      <div className="activity-text">
+                        <span className="activity-action">
+                          {m.toolCalls && m.toolCalls.length > 0
+                            ? m.toolCalls.map((t) => `${t.name}: ${t.summary || t.status}`).join(' · ')
+                            : m.content}
+                        </span>
+                        <span className="activity-time">{m.timestamp}</span>
+                      </div>
+                    </div>
+                  ))
+                )}
               </div>
             </div>
           )}
@@ -305,24 +206,16 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             <div className="drawer-section">
               <div className="section-title">
                 <Puzzle size={12} />
-                <span>Installed Skills & Plugins</span>
+                <span>Detected Local CLIs</span>
               </div>
               <div className="plugin-list">
-                <div className="plugin-item">
-                  <Puzzle size={12} color="#38bdf8" />
-                  <span className="plugin-name">nah-remember</span>
-                  <span className="plugin-tag">Active</span>
-                </div>
-                <div className="plugin-item">
-                  <Puzzle size={12} color="#38bdf8" />
-                  <span className="plugin-name">nah-knows</span>
-                  <span className="plugin-tag">Active</span>
-                </div>
-                <div className="plugin-item">
-                  <Puzzle size={12} color="#38bdf8" />
-                  <span className="plugin-name">nah-behave</span>
-                  <span className="plugin-tag">Enforced</span>
-                </div>
+                {(systemScanReport?.clis || []).map((cli) => (
+                  <div key={cli.id} className="plugin-item">
+                    <Puzzle size={12} color={cli.installed ? '#38bdf8' : '#64748b'} />
+                    <span className="plugin-name">{cli.name}</span>
+                    <span className="plugin-tag">{cli.installed ? 'Installed' : 'Not Found'}</span>
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -331,24 +224,16 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             <div className="drawer-section">
               <div className="section-title">
                 <LayoutGrid size={12} />
-                <span>Agent Runtimes & Native Apps</span>
+                <span>Local Model Gateways</span>
               </div>
               <div className="app-cards-grid">
-                <div className="app-card" onClick={onOpenNativeApp}>
-                  <span className="app-title">Hermes Gateway</span>
-                  <span className="app-desc">Uno CoS Hub</span>
-                  <ExternalLink size={10} color="#38bdf8" />
-                </div>
-                <div className="app-card" onClick={onOpenNativeApp}>
-                  <span className="app-title">OpenCode</span>
-                  <span className="app-desc">Omo Developer</span>
-                  <ExternalLink size={10} color="#38bdf8" />
-                </div>
-                <div className="app-card" onClick={onOpenNativeApp}>
-                  <span className="app-title">OpenClaw</span>
-                  <span className="app-desc">Humano Design</span>
-                  <ExternalLink size={10} color="#38bdf8" />
-                </div>
+                {(systemScanReport?.gateways || []).map((gw) => (
+                  <div key={gw.id} className="app-card" onClick={onOpenNativeApp}>
+                    <span className="app-title">{gw.name}</span>
+                    <span className="app-desc">{gw.active ? `Online · ${gw.url}` : `Offline · ${gw.url}`}</span>
+                    <ExternalLink size={10} color={gw.active ? '#22c55e' : '#64748b'} />
+                  </div>
+                ))}
               </div>
             </div>
           )}
@@ -357,18 +242,14 @@ export const AgentDrawer: React.FC<AgentDrawerProps> = ({
             <div className="drawer-section">
               <div className="section-title">
                 <CheckSquare size={12} />
-                <span>Active Workboard / Kanban</span>
+                <span>Team Delegations</span>
               </div>
               <div className="workboard-tasks">
-                <div className="workboard-card in-progress">
-                  <span className="workboard-tag tag-progress">In Progress</span>
-                  <span className="workboard-task-title">Figma UI Parity Transformation</span>
-                  <span className="workboard-meta">Assigned to Astro · Due Today</span>
-                </div>
-                <div className="workboard-card done">
-                  <span className="workboard-tag tag-done">Done</span>
-                  <span className="workboard-task-title">Linear Token Saturation Meter</span>
-                  <span className="workboard-meta">Merged #1a15447</span>
+                <div className="workboard-card">
+                  <span className="workboard-task-title">Use @agent mentions or Team Mode</span>
+                  <span className="workboard-meta">
+                    Type @developer or enable Team Mode in the top bar to delegate subtasks across panels.
+                  </span>
                 </div>
               </div>
             </div>

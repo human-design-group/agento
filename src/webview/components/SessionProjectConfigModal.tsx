@@ -27,35 +27,21 @@ interface SessionProjectConfigModalProps {
 }
 
 const AVAILABLE_AGENTS_LIST = [
-  { key: 'uno', name: 'Uno', runtime: 'Hermes CoS' },
-  { key: 'omo', name: 'Omo', runtime: 'Hermes Lead Dev' },
-  { key: 'gravito', name: 'Gravito', runtime: 'Antigravity AI Eng' },
-  { key: 'humano', name: 'Humano', runtime: 'Hermes Design' },
-  { key: 'curso', name: 'Curso', runtime: 'Cursor IDE' },
-  { key: 'astro', name: 'Astro', runtime: 'Hermes Architect' },
+  { key: 'architect', name: 'Architect', runtime: 'System Design' },
+  { key: 'developer', name: 'Developer', runtime: 'Implementation' },
+  { key: 'reviewer', name: 'Reviewer', runtime: 'Code Review' },
+  { key: 'researcher', name: 'Researcher', runtime: 'Debugging' },
+  { key: 'tester', name: 'QA Engineer', runtime: 'Testing' },
+  { key: 'devops', name: 'DevOps', runtime: 'CI/CD & Infra' },
 ];
 
 const SAMPLE_PROJECTS = [
   {
     id: 'proj-1',
-    name: 'notahuman (Root Workspace)',
-    path: '/Users/human/notahuman',
+    name: 'Current Open Workspace',
+    path: '.',
     branch: 'main',
-    worktrees: ['astro/feat-workbench', 'omo/opencode-sisyphus', 'uno/cos-dispatch'],
-  },
-  {
-    id: 'proj-2',
-    name: 'human-design-group (Agent Workbench)',
-    path: '/Users/human/notahuman/the-human-collective/human-design-group/hdg-projects/Agent Workbench',
-    branch: 'main',
-    worktrees: ['agento/v2-design-system'],
-  },
-  {
-    id: 'proj-3',
-    name: 'Hermes Bifrost Gateway',
-    path: '/Users/human/notahuman/infrastructure/hermes',
-    branch: 'release-3.0',
-    worktrees: ['hermes/model-router'],
+    worktrees: ['main'],
   },
 ];
 
@@ -73,7 +59,7 @@ export const SessionProjectConfigModal: React.FC<SessionProjectConfigModalProps>
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [selectedMode, setSelectedMode] = useState<SessionMode>(currentMode || 'independent');
   const [selectedSlots, setSelectedSlots] = useState<string[]>(
-    currentSlots && currentSlots.length > 0 ? currentSlots : ['uno', 'omo', 'gravito', 'humano']
+    currentSlots && currentSlots.length > 0 ? currentSlots : ['architect', 'developer', 'reviewer', 'researcher']
   );
   const [selectedProject, setSelectedProject] = useState<string>(SAMPLE_PROJECTS[0].path);
   const [isTreeExpanded, setIsTreeExpanded] = useState<boolean>(true);

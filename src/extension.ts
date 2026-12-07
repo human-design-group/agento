@@ -14,7 +14,7 @@ const systemScanner = new SystemScanner();
 const STATE_STORAGE_KEY = 'nahWorkbench.persistedState';
 
 export function activate(context: vscode.ExtensionContext) {
-  console.log('notahuman Agent Workbench extension activated');
+  console.log('Agento — Agent Workbench extension activated');
 
   // Initialize Remote Control Server
   remoteServer = new RemoteControlServer({
@@ -73,8 +73,8 @@ export function activate(context: vscode.ExtensionContext) {
   // Status Bar Item
   statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, 100);
   statusBarItem.command = 'nah.openWorkbench';
-  statusBarItem.text = '$(hubot) Workbench:4545';
-  statusBarItem.tooltip = 'Agent Workbench Remote Bridge Active (Click to open)';
+  statusBarItem.text = '$(hubot) Agento:4545';
+  statusBarItem.tooltip = 'Agento Workbench Remote Bridge Active (Click to open)';
   statusBarItem.show();
   context.subscriptions.push(statusBarItem);
 
@@ -128,38 +128,19 @@ export function activate(context: vscode.ExtensionContext) {
 
     // Send restored state to webview once ready
     let savedState = context.workspaceState.get<WorkbenchState>(STATE_STORAGE_KEY);
-    // If state contains stale placeholder mock data, purge it
-    const isStale = savedState?.agents?.some((a: any) => a.name === 'Agent Name' || a.id === 'agent-1' || a.name === 'Portfolio Concept QA');
+    // Purge legacy placeholder or internal-only mock state on public-beta
+    const isStale = savedState?.agents?.some(
+      (a: any) =>
+        a.name === 'Agent Name' ||
+        a.id === 'agent-1' ||
+        a.name === 'Portfolio Concept QA' ||
+        a.key === 'uno' ||
+        a.key === 'omo'
+    );
     if (isStale) {
-      console.log('[Agento Extension] Purging stale legacy mock state from workspaceState');
+      console.log('[Agento Extension] Resetting legacy state for public-beta engineering roster');
       context.workspaceState.update(STATE_STORAGE_KEY, undefined);
       savedState = undefined;
-    } else if (savedState?.agents) {
-      // Migrate any legacy/unmapped models and normalize canonical runtimes
-      savedState.agents = savedState.agents.map((a: any) => {
-        let updated = { ...a };
-        if (a.key === 'omo' || a.key === 'humano' || a.key === 'astro' || a.key === 'uno') {
-          updated.runtime = 'hermes';
-        } else if (a.key === 'gravito') {
-          updated.runtime = 'antigravity';
-        } else if (a.key === 'curso') {
-          updated.runtime = 'cursor-agent';
-        }
-        const isLegacy = !a.selectedModel ||
-          a.selectedModel.startsWith('OmniRoute -') ||
-          a.selectedModel.includes('Claude 3.7') ||
-          a.selectedModel.includes('Assistant');
-        if (isLegacy) {
-          let def = 'nah-general-combo';
-          if (a.key === 'omo') def = 'nah-coding-combo';
-          else if (a.key === 'gravito') def = 'nah-services-combo';
-          else if (a.key === 'humano') def = 'nah-reasoning-combo';
-          else if (a.key === 'astro') def = 'astro-primary';
-          else if (a.key === 'curso') def = 'curso-operations';
-          updated.selectedModel = def;
-        }
-        return updated;
-      });
     }
 
     const getWorkspaceRoots = (): string[] => {
@@ -221,6 +202,18 @@ export function activate(context: vscode.ExtensionContext) {
     const sendSystemUpdates = async () => {
       try {
         const workspaceRoots = getWorkspaceRoots();
+        const primaryRoot = workspaceRoots[0] || '';
+        const gitStatus = systemScanner.getWorkspaceGitStatus(primaryRoot);
+        if (currentPanel) {
+          currentPanel.webview.postMessage({
+            type: 'WORKSPACE_CONTEXT_UPDATE',
+            payload: {
+              workspacePath: primaryRoot,
+              workspaceName: gitStatus.workspace,
+              gitStatus,
+            },
+          });
+        }
         const detected = agentBackend.discoverAgents();
         if (currentPanel) {
           currentPanel.webview.postMessage({
@@ -265,10 +258,10 @@ export function activate(context: vscode.ExtensionContext) {
     };
 
     setTimeout(async () => {
-      if (savedState && currentPanel) {
+      if (currentPanel) {
         currentPanel.webview.postMessage({
           type: 'RESTORE_STATE',
-          payload: savedState,
+          payload: savedState || { isOnboarded: false },
         });
       }
       await sendSystemUpdates();
@@ -280,12 +273,13 @@ export function activate(context: vscode.ExtensionContext) {
       async (message: WebviewToHostMessage) => {
         switch (message.type) {
           case 'SEND_AGENT_MESSAGE': {
-            const { agentId, text, model } = message.payload;
+            const { agentId, text, model, history } = message.payload;
             const teamContext = getTeamExecutionContext();
             agentBackend
               .executeMessage(agentId, text, model, 0, {
                 teamContext,
                 onDelegation: emitDelegationEvent,
+                history,
               })
               .then((res) => {
                 if (currentPanel) {
@@ -392,10 +386,15 @@ export function activate(context: vscode.ExtensionContext) {
             }
             const sanitizedConfig = { ...config, apiKey: config.apiKey ? '••••••••' : '' };
             await context.workspaceState.update('agento.providerConfig', sanitizedConfig);
+            const updatedModels = await agentBackend.fetchModels();
             if (currentPanel) {
               currentPanel.webview.postMessage({
                 type: 'PROVIDER_CONFIG_UPDATE',
                 payload: sanitizedConfig,
+              });
+              currentPanel.webview.postMessage({
+                type: 'AVAILABLE_MODELS_UPDATE',
+                payload: updatedModels,
               });
             }
             vscode.window.showInformationMessage(`Agento: ${config.type.toUpperCase()} provider configuration saved.`);
@@ -457,24 +456,34 @@ export function activate(context: vscode.ExtensionContext) {
           case 'CHECK_DIAGNOSTICS': {
             const saved = context.workspaceState.get<WorkbenchState>(STATE_STORAGE_KEY);
             const savedSettings = saved?.settings;
-            const omniUrl = (savedSettings?.gateway?.omniRouteUrl || 'http://127.0.0.1:20128').replace(/\/+$/, '');
+            const activeProvider = agentBackend.getProviderConfig();
 
-            let omniOk = false;
-            let omniStatusText = 'Offline (configure in Settings)';
-            let omniLatency: number | undefined;
-            const probeStart = Date.now();
-            try {
-              const resp = await fetch(`${omniUrl}/v1/models`, { signal: AbortSignal.timeout(2000) });
-              omniLatency = Date.now() - probeStart;
-              if (resp.status < 500) {
-                omniOk = true;
-                omniStatusText = `Online (${omniLatency}ms)`;
-              } else {
-                omniStatusText = `HTTP ${resp.status}`;
+            let providerOk = false;
+            let providerStatusText = 'Not configured';
+            let providerLatency: number | undefined;
+            if (activeProvider.type === 'omniroute') {
+              const omniUrl = (savedSettings?.gateway?.omniRouteUrl || activeProvider.baseUrl || 'http://127.0.0.1:20128').replace(/\/+$/, '');
+              const probeStart = Date.now();
+              try {
+                const resp = await fetch(`${omniUrl}/v1/models`, { signal: AbortSignal.timeout(2000) });
+                providerLatency = Date.now() - probeStart;
+                providerOk = resp.status < 500;
+                providerStatusText = providerOk ? `Online (${providerLatency}ms)` : `HTTP ${resp.status}`;
+              } catch {
+                providerStatusText = 'Offline (configure in Settings)';
               }
-            } catch {
-              omniOk = false;
+            } else {
+              const probe = await agentBackend.testConnection(activeProvider);
+              providerOk = probe.ok;
+              providerLatency = probe.latencyMs;
+              providerStatusText = probe.ok
+                ? `${activeProvider.type.toUpperCase()} (${probe.latencyMs}ms)`
+                : probe.message;
             }
+
+            const omniOk = providerOk;
+            const omniStatusText = providerStatusText;
+            const omniLatency = providerLatency;
 
             const companionPort = remoteServer?.getPort() || savedSettings?.gateway?.companionPort || 4545;
             const companionOk = !!remoteServer;
@@ -540,9 +549,12 @@ export function activate(context: vscode.ExtensionContext) {
             }
             break;
           }
-          case 'EXPORT_SESSION':
-            vscode.window.showInformationMessage(`Session exported to JSON / Markdown.`);
+          case 'EXPORT_SESSION': {
+            const content = message.payload?.markdown || '# Agento Session Transcript\n\nNo messages recorded yet.\n';
+            const doc = await vscode.workspace.openTextDocument({ content, language: 'markdown' });
+            await vscode.window.showTextDocument(doc, { preview: false });
             break;
+          }
           case 'DUPLICATE_SESSION':
             vscode.window.showInformationMessage(`Session duplicated successfully.`);
             break;

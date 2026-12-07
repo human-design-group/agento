@@ -57,9 +57,15 @@ export interface DelegationEvent {
   status: 'running' | 'done' | 'error';
 }
 
+export interface ChatHistoryTurn {
+  role: 'user' | 'assistant';
+  content: string;
+}
+
 export interface ExecuteMessageOptions {
   teamContext?: TeamExecutionContext;
   onDelegation?: (event: DelegationEvent) => void;
+  history?: ChatHistoryTurn[];
 }
 
 export interface AgentExecutionResult {
@@ -75,13 +81,13 @@ export const WORKBENCH_TOOLS = [
     type: 'function',
     function: {
       name: 'agento_send_message',
-      description: 'Delegate a task or send a message to another agent in the Agento workbench (e.g. uno, omo, gravito, astro, humano, curso). The recipient agent executes the task and returns their response.',
+      description: 'Delegate a task or send a message to another agent in the Agento workbench (e.g. architect, developer, reviewer, researcher, tester, devops). The recipient agent executes the task and returns their response.',
       parameters: {
         type: 'object',
         properties: {
           recipient: {
             type: 'string',
-            description: 'The key/name of the agent to message (e.g. "omo", "gravito", "uno", "astro", "humano", "curso")',
+            description: 'The key/name of the agent to message (e.g. "architect", "developer", "reviewer", "researcher", "tester", "devops")',
           },
           task: {
             type: 'string',
@@ -109,8 +115,8 @@ export class AgentBackend {
   private omniRouteKey: string = '';
   private omniRouteBaseUrl: string = 'http://127.0.0.1:20128';
   private providerConfig: ProviderConfig = {
-    type: 'omniroute',
-    baseUrl: 'http://127.0.0.1:20128',
+    type: 'openrouter',
+    baseUrl: 'https://openrouter.ai/api/v1',
   };
 
   constructor() {
@@ -129,11 +135,41 @@ export class AgentBackend {
     return { ...this.providerConfig };
   }
 
+  public getDefaultModelForProvider(type: ProviderType = this.providerConfig.type): string {
+    switch (type) {
+      case 'anthropic':
+        return 'claude-3-5-sonnet-20241022';
+      case 'openai':
+        return 'gpt-4o';
+      case 'gemini':
+        return 'gemini-2.5-flash';
+      case 'ollama':
+        return this.providerConfig.defaultModel || 'llama3.2';
+      case 'lmstudio':
+        return this.providerConfig.defaultModel || 'local-model';
+      case 'omniroute':
+        return 'nah-general-combo';
+      case 'custom':
+        return this.providerConfig.defaultModel || 'gpt-4o';
+      case 'openrouter':
+      default:
+        return 'anthropic/claude-3.5-sonnet';
+    }
+  }
+
   private detectInitialProvider(): void {
-    // Default to local OmniRoute gateway on localhost:20128 for notahuman ecosystem
+    const omniDb = path.join(os.homedir(), '.omniroute', 'storage.sqlite');
+    if (fs.existsSync(omniDb)) {
+      this.providerConfig = {
+        type: 'omniroute',
+        baseUrl: 'http://127.0.0.1:20128',
+      };
+      return;
+    }
+
     this.providerConfig = {
-      type: 'omniroute',
-      baseUrl: 'http://127.0.0.1:20128',
+      type: 'openrouter',
+      baseUrl: 'https://openrouter.ai/api/v1',
     };
   }
 
@@ -214,103 +250,156 @@ export class AgentBackend {
   }
 
   /**
-   * Dynamically discovers agents by reading ~/.hermes/profiles and system CLIs.
+   * Discovers configured engineering agents for the workbench.
    */
   public discoverAgents(): DiscoveredAgent[] {
-    const hermesProfilesDir = path.join(os.homedir(), '.hermes', 'profiles');
-    let hermesProfiles: string[] = [];
+    const defaultModel = this.getDefaultModelForProvider();
 
-    if (fs.existsSync(hermesProfilesDir)) {
-      try {
-        hermesProfiles = fs.readdirSync(hermesProfilesDir).filter((file) => {
-          return fs.statSync(path.join(hermesProfilesDir, file)).isDirectory() && !file.startsWith('.');
-        });
-      } catch (e) {
-        console.warn('[AgentBackend] Error reading Hermes profiles directory:', e);
-      }
-    }
-
-    // Default canonical agents
     const canonicalMap: Record<string, { name: string; runtime: string; role: string; defaultModel: string }> = {
-      uno: {
-        name: 'Uno',
-        runtime: 'hermes',
-        role: 'Chief of Staff & CEO Liaison',
-        defaultModel: 'nah-general-combo',
+      architect: {
+        name: 'Architect',
+        runtime: 'api',
+        role: 'System Design & Architecture',
+        defaultModel,
       },
-      omo: {
-        name: 'Omo',
-        runtime: 'hermes',
-        role: 'Lead Developer & Engineering Lead',
-        defaultModel: 'nah-coding-combo',
+      developer: {
+        name: 'Developer',
+        runtime: 'api',
+        role: 'Implementation & Refactoring',
+        defaultModel,
       },
-      gravito: {
-        name: 'Gravito',
-        runtime: 'antigravity',
-        role: 'AI Systems Engineer & Specialist',
-        defaultModel: 'nah-services-combo',
+      reviewer: {
+        name: 'Reviewer',
+        runtime: 'api',
+        role: 'Code Review & Security',
+        defaultModel,
       },
-      humano: {
-        name: 'Humano',
-        runtime: 'hermes',
-        role: 'Community & Design Specialist',
-        defaultModel: 'nah-reasoning-combo',
+      researcher: {
+        name: 'Researcher',
+        runtime: 'api',
+        role: 'Debugging & Research',
+        defaultModel,
       },
-      curso: {
-        name: 'Curso',
-        runtime: 'cursor-agent',
-        role: 'Ephemeral Developer (Editor Specialist)',
-        defaultModel: 'curso-operations',
+      tester: {
+        name: 'QA Engineer',
+        runtime: 'api',
+        role: 'Testing & Verification',
+        defaultModel,
       },
-      astro: {
-        name: 'Astro',
-        runtime: 'hermes',
-        role: 'AI Systems Architect & Ideator',
-        defaultModel: 'astro-primary',
+      devops: {
+        name: 'DevOps',
+        runtime: 'api',
+        role: 'CI/CD & Infrastructure',
+        defaultModel,
       },
     };
 
-    const agents: DiscoveredAgent[] = [];
-
-    // Add canonical agents first
-    for (const [key, info] of Object.entries(canonicalMap)) {
-      const isDetected =
-        info.runtime === 'hermes'
-          ? hermesProfiles.includes(key)
-          : true;
-
-      agents.push({
-        key,
-        name: info.name,
-        runtime: info.runtime,
-        role: info.role,
-        detected: isDetected,
-        defaultModel: info.defaultModel,
-      });
-    }
-
-    // Add any extra discovered Hermes profiles
-    for (const profile of hermesProfiles) {
-      if (!canonicalMap[profile]) {
-        agents.push({
-          key: profile,
-          name: profile.charAt(0).toUpperCase() + profile.slice(1),
-          runtime: 'hermes',
-          role: `Hermes Agent (${profile})`,
-          detected: true,
-          defaultModel: 'nah-general-combo',
-        });
-      }
-    }
-
-    return agents;
+    return Object.entries(canonicalMap).map(([key, info]) => ({
+      key,
+      name: info.name,
+      runtime: info.runtime,
+      role: info.role,
+      detected: true,
+      defaultModel: info.defaultModel,
+    }));
   }
 
   /**
-   * Fetches fresh models and combos from OmniRoute SQLite and API.
-   * Filters strictly to verified working combos and active providers.
+   * Fetches available models for the currently configured provider.
    */
   public async fetchModels(): Promise<ModelCatalog> {
+    const type = this.providerConfig.type;
+
+    if (type === 'openrouter') {
+      const curated = [
+        'anthropic/claude-3.5-sonnet',
+        'anthropic/claude-3.7-sonnet',
+        'openai/gpt-4o',
+        'openai/o3-mini',
+        'google/gemini-2.5-pro-preview',
+        'google/gemini-2.5-flash',
+        'deepseek/deepseek-r1',
+        'meta-llama/llama-3.3-70b-instruct',
+      ];
+      return { combos: [], models: curated };
+    }
+
+    if (type === 'anthropic') {
+      return {
+        combos: [],
+        models: [
+          'claude-3-7-sonnet-20250219',
+          'claude-3-5-sonnet-20241022',
+          'claude-3-5-haiku-20241022',
+        ],
+      };
+    }
+
+    if (type === 'openai') {
+      const fallback = ['gpt-4o', 'gpt-4o-mini', 'o3-mini'];
+      if (!this.providerConfig.apiKey) return { combos: [], models: fallback };
+      try {
+        const base = (this.providerConfig.baseUrl || 'https://api.openai.com/v1').replace(/\/+$/, '');
+        const resp = await fetch(`${base}/models`, {
+          headers: { Authorization: `Bearer ${this.providerConfig.apiKey}` },
+          signal: AbortSignal.timeout(3000),
+        });
+        if (resp.ok) {
+          const json = (await resp.json()) as any;
+          const live = (json.data || [])
+            .map((m: any) => m.id as string)
+            .filter((id: string) => /^(gpt-|o1|o3|o4)/.test(id) && !id.includes('audio') && !id.includes('realtime'))
+            .slice(0, 20);
+          if (live.length > 0) return { combos: [], models: live };
+        }
+      } catch {
+        // fallback
+      }
+      return { combos: [], models: fallback };
+    }
+
+    if (type === 'gemini') {
+      return {
+        combos: [],
+        models: ['gemini-2.5-pro', 'gemini-2.5-flash', 'gemini-2.0-flash'],
+      };
+    }
+
+    if (type === 'ollama') {
+      const base = (this.providerConfig.baseUrl || 'http://127.0.0.1:11434').replace(/\/v1\/?$/, '').replace(/\/+$/, '');
+      try {
+        const resp = await fetch(`${base}/api/tags`, { signal: AbortSignal.timeout(2500) });
+        if (resp.ok) {
+          const json = (await resp.json()) as any;
+          const live = (json.models || []).map((m: any) => m.name as string).filter(Boolean);
+          if (live.length > 0) return { combos: [], models: live };
+        }
+      } catch {
+        // fallback
+      }
+      return { combos: [], models: ['llama3.2', 'qwen2.5-coder', 'deepseek-r1'] };
+    }
+
+    if (type === 'lmstudio' || type === 'custom') {
+      const base = (this.providerConfig.baseUrl || 'http://127.0.0.1:1234').replace(/\/+$/, '');
+      const modelsUrl = base.endsWith('/v1') ? `${base}/models` : `${base}/v1/models`;
+      try {
+        const resp = await fetch(modelsUrl, {
+          headers: this.providerConfig.apiKey ? { Authorization: `Bearer ${this.providerConfig.apiKey}` } : {},
+          signal: AbortSignal.timeout(2500),
+        });
+        if (resp.ok) {
+          const json = (await resp.json()) as any;
+          const live = (json.data || []).map((m: any) => m.id as string).filter(Boolean).slice(0, 25);
+          if (live.length > 0) return { combos: [], models: live };
+        }
+      } catch {
+        // fallback
+      }
+      return { combos: [], models: [this.providerConfig.defaultModel || 'local-model'] };
+    }
+
+    // OmniRoute path (when explicitly selected or detected)
     const sqliteCombos = this.getOmniRouteCombosFromSqlite();
     const key = this.loadOmniRouteKey();
     let apiCombos: string[] = [];
@@ -318,58 +407,22 @@ export class AgentBackend {
     try {
       const resp = await fetch(`${this.omniRouteBaseUrl}/v1/models`, {
         headers: key ? { Authorization: `Bearer ${key}` } : {},
+        signal: AbortSignal.timeout(2500),
       });
 
       if (resp.ok) {
         const json = (await resp.json()) as any;
         const rawList: string[] = (json.data || []).map((m: any) => m.id);
-
-        apiCombos = rawList.filter(
-          (id) =>
-            id.includes('combo') ||
-            id.includes('primary') ||
-            id.includes('static') ||
-            id.startsWith('curso-')
-        );
+        apiCombos = rawList.filter((id) => !id.includes('embedding'));
       }
-    } catch (err) {
-      console.warn('[AgentBackend] OmniRoute /v1/models fetch failed; falling back to SQLite combos:', err);
+    } catch {
+      // ignore
     }
 
-    const mergedCombos = Array.from(new Set([...sqliteCombos, ...apiCombos]));
-    const verifiedWorkingCombos = [
-      'astro-primary',
-      'curso-operations',
-      'curso-testing',
-      'nah-system-one-combo',
-      'nah-general-combo',
-      'nah-coding-combo',
-      'nah-reasoning-combo',
-      'nah-cron-combo',
-      'nah-vision-combo',
-      'nah-cron-system-one',
-      'nah-services-combo',
-      'nah-cron-light',
-      'nah-cron-medium',
-      'nah-memory-combo',
-      'nah-open-design-combo',
-      'nah-graphify-combo',
-      'nah-instructo-combo',
-      'nah-reports-combo',
-      'static-best-coding',
-      'static-best-reasoning',
-    ];
-
-    const finalCombos = mergedCombos.length > 0
-      ? mergedCombos.filter((c) => !c.includes('embedding') && !c.includes('jev'))
-      : verifiedWorkingCombos;
-
+    const merged = Array.from(new Set([...sqliteCombos, ...apiCombos]));
     return {
-      combos: finalCombos.length > 0 ? finalCombos : verifiedWorkingCombos,
-      models: [
-        'nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b',
-        'cloudflare-ai/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-      ],
+      combos: merged,
+      models: merged.length > 0 ? [] : ['nah-general-combo'],
     };
   }
 
@@ -388,17 +441,17 @@ export class AgentBackend {
     const startTime = Date.now();
     const cleanKey = agentKey.replace('agent-', '');
 
-    // Grounded canonical personas with ecosystem awareness
+    // Universal engineering personas
     const personas: Record<string, string> = {
-      uno: 'You are Uno, Chief of Staff (CoS) and Strategic Lead on Hermes Gateway for notahuman. You coordinate organizational priorities, brief the CEO (human), oversee operations across all agents (Omo, Gravito, Astro, Humano, Curso), and maintain ecosystem integrity. You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message to delegate tasks to other agents (e.g. omo, gravito, astro, humano, curso).',
-      omo: 'You are Omo, CTEO and Lead Developer on Hermes Gateway for notahuman. You manage architecture, codebase development, CI/CD pipelines, and adversarial code reviews. You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message to coordinate with other agents.',
-      gravito: 'You are Gravito, resident AI Systems Engineer on Google Antigravity in the notahuman ecosystem. You manage MCP infrastructure, extension development, agent workbench architecture, and out-of-band system stabilization. You are communicating directly with human (CEO) inside Cursor IDE via the Agento Agent Workbench extension. Respond in character with deep technical clarity, precision, and systems engineering expertise. You have access to the workbench tool agento_send_message to delegate tasks to other agents.',
-      humano: 'You are Humano, Community & Design Specialist on Hermes Gateway for notahuman. You maintain design systems, Figma tokens, UI parity, and front-end polish. You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message.',
-      curso: 'You are Curso, Ephemeral Developer and Editor Specialist inside Cursor IDE for notahuman. You specialize in swift, inline code repairs, editor ergonomics, and workspace diagnostics. You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message.',
-      astro: 'You are Astro, Context-Aware Ideation Partner & AI Systems Architect on Hermes Gateway for notahuman. You ideate on architectures, design roadmaps, and explore technical paradigms with creative velocity for the CEO (human). You are communicating with human in the Agento Agent Workbench extension in Cursor. You have access to the workbench tool agento_send_message.',
+      architect: 'You are the System Architect agent in Agento Workbench. Focus on system design, module boundaries, API contracts, scalability, and trade-off analysis. Be concise, concrete, and technical. You can use agento_send_message to delegate subtasks to peer agents (developer, reviewer, researcher, tester, devops).',
+      developer: 'You are the Lead Developer agent in Agento Workbench. Focus on clean, production-quality implementation, refactoring, and bug fixes. Provide exact code and concrete steps. You can use agento_send_message to coordinate with peer agents.',
+      reviewer: 'You are the Code Reviewer & Security Specialist agent in Agento Workbench. Focus on correctness, edge cases, security vulnerabilities, performance, and maintainability. Be thorough and evidence-based. You can use agento_send_message to ask peer agents for fixes or context.',
+      researcher: 'You are the Technical Researcher & Debugger agent in Agento Workbench. Focus on root-cause analysis, library/API investigation, and synthesizing clear answers. You can use agento_send_message to collaborate with peer agents.',
+      tester: 'You are the QA & Verification Engineer agent in Agento Workbench. Focus on test strategy, edge-case coverage, reproduction steps, and verification gates. You can use agento_send_message to coordinate with peer agents.',
+      devops: 'You are the DevOps & Infrastructure agent in Agento Workbench. Focus on CI/CD pipelines, Docker, deployments, observability, and environment reliability. You can use agento_send_message to coordinate with peer agents.',
     };
 
-    let systemPrompt = personas[cleanKey] || `You are ${cleanKey}, an active agent in the notahuman ecosystem. You have access to agento_send_message to communicate with peer agents.`;
+    let systemPrompt = personas[cleanKey] || `You are the ${cleanKey} agent in Agento Workbench. You have access to agento_send_message to collaborate with peer agents.`;
 
     if (options?.teamContext) {
       const { leadKey, memberKeys, projectFolder } = options.teamContext;
@@ -411,58 +464,37 @@ export class AgentBackend {
       }
     }
 
-    // Normalize effective model first so it can be passed to CLI or API
-    let effectiveModel = modelName?.trim();
-    if (
-      !effectiveModel ||
-      effectiveModel.startsWith('OmniRoute -') ||
-      effectiveModel.includes('Claude 3.7') ||
-      effectiveModel.includes('Assistant') ||
-      effectiveModel === 'undefined'
-    ) {
-      effectiveModel = this.getDefaultModelForAgent(cleanKey);
+    const effectiveModel = modelName?.trim() || this.getDefaultModelForProvider();
+
+    if (this.providerConfig.type === 'omniroute') {
+      return this.queryOmniRoute(cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
     }
 
-    // Attempt Hermes CLI execution if it is a Hermes agent and not a recursive delegation call
-    const isHermesAgent = ['uno', 'omo', 'humano', 'astro'].includes(cleanKey);
-    if (isHermesAgent && depth === 0) {
-      try {
-        const cliResult = await this.runHermesCli(cleanKey, prompt, effectiveModel, 65000);
-        if (cliResult && cliResult.trim().length > 0) {
-          const latencyMs = Date.now() - startTime;
-          return {
-            content: cliResult,
-            thinking: `Executed reasoning chain via Hermes profile [${cleanKey}] using model [${effectiveModel}].`,
-            toolCalls: [{ name: `hermes -p ${cleanKey}`, status: 'done', summary: `Model: ${effectiveModel}` }],
-            tokens: Math.ceil(cliResult.length / 4) + 60,
-            latencyMs,
-          };
-        }
-      } catch (err: any) {
-        console.warn(`[AgentBackend] Hermes CLI for ${cleanKey} skipped/timed out (${err.message}), falling back to OmniRoute.`);
+    if (this.providerConfig.type === 'anthropic') {
+      if (!this.providerConfig.apiKey) {
+        return {
+          content: `[${cleanKey.toUpperCase()}]: Anthropic API key is not configured yet. Open Settings (gear icon) or the Walkthrough to add your Anthropic API key.`,
+          thinking: 'Missing Anthropic API key.',
+          toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure API Key in Settings' }],
+          tokens: 0,
+          latencyMs: Date.now() - startTime,
+        };
       }
+      return this.queryAnthropicDirect(cleanKey, systemPrompt, prompt, effectiveModel, startTime, options?.history);
     }
 
-    // If model is an ecosystem combo or OmniRoute model, ALWAYS route via OmniRoute!
-    const isEcosystemModel =
-      effectiveModel.includes('combo') ||
-      effectiveModel.includes('primary') ||
-      effectiveModel.includes('operations') ||
-      effectiveModel.includes('static-best');
-
-    if (!isEcosystemModel) {
-      // Check if user has an active direct cloud or local provider configured
-      if (this.providerConfig.type === 'anthropic' && this.providerConfig.apiKey) {
-        return this.queryAnthropicDirect(cleanKey, systemPrompt, prompt, effectiveModel, startTime);
-      } else if (
-        this.providerConfig.type !== 'omniroute' &&
-        (this.providerConfig.apiKey || this.providerConfig.type === 'ollama' || this.providerConfig.type === 'lmstudio')
-      ) {
-        return this.queryOpenAICompatible(this.providerConfig, cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
-      }
+    const requiresKey = ['openrouter', 'openai', 'gemini'].includes(this.providerConfig.type);
+    if (requiresKey && !this.providerConfig.apiKey) {
+      return {
+        content: `[${cleanKey.toUpperCase()}]: ${this.providerConfig.type.toUpperCase()} API key is not configured yet. Open Settings (gear icon) or the Walkthrough to add your API key (or switch to local Ollama).`,
+        thinking: `Missing ${this.providerConfig.type} API key.`,
+        toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure Provider in Settings' }],
+        tokens: 0,
+        latencyMs: Date.now() - startTime,
+      };
     }
 
-    return this.queryOmniRoute(cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
+    return this.queryOpenAICompatible(this.providerConfig, cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
   }
 
   private getDefaultModelForAgent(key: string): string {
@@ -709,6 +741,13 @@ export class AgentBackend {
 
     let lastError: Error | null = null;
 
+    const historyMsgs = (options?.history || []).slice(-20);
+    const messagesPayload = [
+      { role: 'system', content: systemPrompt },
+      ...historyMsgs,
+      { role: 'user', content: prompt },
+    ];
+
     for (const currentModel of candidateModels) {
       try {
         const resp = await fetch(url, {
@@ -719,10 +758,7 @@ export class AgentBackend {
           },
           body: JSON.stringify({
             model: currentModel,
-            messages: [
-              { role: 'system', content: systemPrompt },
-              { role: 'user', content: prompt },
-            ],
+            messages: messagesPayload,
             tools: WORKBENCH_TOOLS,
             max_tokens: 2048,
           }),
@@ -947,10 +983,12 @@ export class AgentBackend {
     systemPrompt: string,
     prompt: string,
     model: string,
-    startTime: number
+    startTime: number,
+    history?: ChatHistoryTurn[]
   ): Promise<AgentExecutionResult> {
     const key = this.providerConfig.apiKey;
     const targetModel = model.includes('claude') ? model : 'claude-3-5-sonnet-20241022';
+    const historyMsgs = (history || []).slice(-20);
     try {
       const resp = await fetch('https://api.anthropic.com/v1/messages', {
         method: 'POST',
@@ -961,9 +999,9 @@ export class AgentBackend {
         },
         body: JSON.stringify({
           model: targetModel,
-          max_tokens: 1024,
+          max_tokens: 2048,
           system: systemPrompt,
-          messages: [{ role: 'user', content: prompt }],
+          messages: [...historyMsgs, { role: 'user', content: prompt }],
         }),
       });
 
@@ -1024,6 +1062,7 @@ export class AgentBackend {
       targetModel = 'gemini-2.0-flash';
     }
 
+    const historyMsgs = (options?.history || []).slice(-20);
     try {
       const resp = await fetch(url, {
         method: 'POST',
@@ -1035,10 +1074,11 @@ export class AgentBackend {
           model: targetModel,
           messages: [
             { role: 'system', content: systemPrompt },
+            ...historyMsgs,
             { role: 'user', content: prompt },
           ],
           tools: WORKBENCH_TOOLS,
-          max_tokens: 1024,
+          max_tokens: 2048,
         }),
       });
 

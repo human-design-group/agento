@@ -11,7 +11,7 @@
   },
   "repository": {
     "type": "git",
-    "url": "https://github.com/human-design-group/nah-agent-workbench.git"
+    "url": "https://github.com/human-design-group/agento.git"
   },
   "license": "MIT",
   "engines": {
@@ -149,10 +149,10 @@
             "type": "string"
           },
           "default": [
-            "antigravity",
-            "claude",
-            "codex",
-            "humano"
+            "architect",
+            "developer",
+            "reviewer",
+            "researcher"
           ],
           "description": "Default active agent slots initialized on workbench launch"
         },
@@ -179,7 +179,7 @@
         },
         "agento.team.defaultTeamLead": {
           "type": "string",
-          "default": "antigravity",
+          "default": "architect",
           "description": "Default lead agent coordinating tasks in Autonomous Team mode"
         },
         "agento.team.enableSharedContextBus": {
@@ -254,8 +254,8 @@
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "typecheck": "tsc --noEmit",
-    "package": "node build.mjs && npx @vscode/vsce package --no-dependencies -o dist/agento-0.1.0.vsix",
-    "install-ext": "npm run package && cursor --install-extension dist/agento-0.1.0.vsix --force"
+    "package": "node build.mjs && npx @vscode/vsce package --no-dependencies -o dist/agento-0.1.0-beta.1.vsix",
+    "install-ext": "npm run package && cursor --install-extension dist/agento-0.1.0-beta.1.vsix --force"
   },
   "dependencies": {
     "lucide-react": "^0.475.0",

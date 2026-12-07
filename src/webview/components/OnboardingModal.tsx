@@ -27,6 +27,7 @@ interface OnboardingModalProps {
   availableAgents: AgentConfig[];
   currentSlots: string[];
   initialMode: SessionMode;
+  systemScanReport?: { clis?: { id: string; name: string; installed: boolean; path?: string }[]; gateways?: { id: string; name: string; active: boolean; url: string }[] } | null;
   providerConfig?: ProviderConfig;
   providerTestResult?: ProviderTestResult | null;
   isTestingProvider?: boolean;
@@ -37,18 +38,19 @@ interface OnboardingModalProps {
 }
 
 const ALL_POSSIBLE_AGENTS = [
-  { key: 'uno', name: 'Uno', runtime: 'Hermes' },
-  { key: 'omo', name: 'Omo', runtime: 'Hermes' },
-  { key: 'gravito', name: 'Gravito', runtime: 'Antigravity' },
-  { key: 'humano', name: 'Humano', runtime: 'Hermes' },
-  { key: 'curso', name: 'Curso', runtime: 'Cursor IDE' },
-  { key: 'astro', name: 'Astro', runtime: 'Hermes' },
+  { key: 'architect', name: 'Architect', runtime: 'System Design' },
+  { key: 'developer', name: 'Developer', runtime: 'Implementation' },
+  { key: 'reviewer', name: 'Reviewer', runtime: 'Code Review' },
+  { key: 'researcher', name: 'Researcher', runtime: 'Debugging' },
+  { key: 'tester', name: 'QA Engineer', runtime: 'Testing' },
+  { key: 'devops', name: 'DevOps', runtime: 'CI/CD & Infra' },
 ];
 
 export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   availableAgents,
   currentSlots,
   initialMode,
+  systemScanReport,
   providerConfig,
   providerTestResult,
   isTestingProvider = false,
@@ -60,7 +62,7 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
   const [step, setStep] = useState<1 | 2 | 3 | 4 | 5>(1);
   const [selectedMode, setSelectedMode] = useState<SessionMode>(initialMode);
   const [selectedSlots, setSelectedSlots] = useState<string[]>(
-    currentSlots.length > 0 ? currentSlots : ['uno', 'omo', 'gravito', 'humano']
+    currentSlots.length > 0 ? currentSlots : ['architect', 'developer', 'reviewer', 'researcher']
   );
 
   // Model Provider Configuration State
@@ -260,22 +262,26 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                         Detected execution harnesses on PATH and local user bin directories.
                       </p>
                       <div className="grid grid-cols-2 gap-2 mt-2 font-mono text-xs">
-                        <div className="flex items-center gap-1.5 text-almost-white bg-slate-900/60 p-1.5 rounded border border-slate-800">
-                          <CheckCircle2 size={12} className="text-green-400" />
-                          <span>Hermes Agent CLI</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-almost-white bg-slate-900/60 p-1.5 rounded border border-slate-800">
-                          <CheckCircle2 size={12} className="text-green-400" />
-                          <span>Cursor Agent (IDE)</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-almost-white bg-slate-900/60 p-1.5 rounded border border-slate-800">
-                          <CheckCircle2 size={12} className="text-green-400" />
-                          <span>AntiGravity Engine</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 text-almost-white bg-slate-900/60 p-1.5 rounded border border-slate-800">
-                          <CheckCircle2 size={12} className="text-green-400" />
-                          <span>Git Multi-Worktree</span>
-                        </div>
+                        {(systemScanReport?.clis && systemScanReport.clis.length > 0
+                          ? systemScanReport.clis.slice(0, 6)
+                          : [
+                              { id: 'git', name: 'Git Version Control', installed: true },
+                              { id: 'cursor', name: 'Cursor IDE', installed: true },
+                              { id: 'ollama', name: 'Ollama Local LLM', installed: false },
+                              { id: 'gh', name: 'GitHub CLI', installed: false },
+                            ]
+                        ).map((cli) => (
+                          <div key={cli.id} className="flex items-center gap-1.5 text-almost-white bg-slate-900/60 p-1.5 rounded border border-slate-800">
+                            {cli.installed ? (
+                              <CheckCircle2 size={12} className="text-green-400 shrink-0" />
+                            ) : (
+                              <AlertCircle size={12} className="text-slate-500 shrink-0" />
+                            )}
+                            <span className={cli.installed ? 'text-almost-white' : 'text-slate-500'}>
+                              {cli.name}
+                            </span>
+                          </div>
+                        ))}
                       </div>
                     </div>
                   </div>
@@ -314,9 +320,9 @@ export const OnboardingModal: React.FC<OnboardingModalProps> = ({
                       <GitBranch size={32} className="text-cyan" />
                     </div>
                     <div className="horizontal-card-text w-full">
-                      <h3 className="card-title">Pre-Configured Agent Ecosystem</h3>
+                      <h3 className="card-title">Pre-Configured Engineering Roles</h3>
                       <p className="card-body-text">
-                        Profiles mapped: Uno (CoS), Omo (Engineering Lead), Gravito (AI Systems), Humano (Design), Curso (Editor Specialist), and Astro (Architect).
+                        Starter roles ready for parallel orchestration: Architect, Developer, Reviewer, Researcher, QA Engineer, and DevOps — with @agent mention routing and Team Mode.
                       </p>
                     </div>
                   </div>

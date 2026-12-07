@@ -975,13 +975,13 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                   <div className="diag-card">
                     <div className="diag-header">
                       <Server size={14} className="text-cyan" />
-                      <span>OmniRoute Gateway</span>
+                      <span>Active Model Provider ({(providerConfig?.type || 'openrouter').toUpperCase()})</span>
                     </div>
                     <div className="diag-status">
                       <span className={`status-dot ${diagnosticResults?.omniRoute.ok ? 'online' : 'offline'}`} />
                       <span>{diagnosticResults ? diagnosticResults.omniRoute.statusText : 'Checking...'}</span>
                     </div>
-                    <div className="diag-detail text-muted">{formData.gateway.omniRouteUrl}</div>
+                    <div className="diag-detail text-muted">{providerConfig?.baseUrl || formData.gateway.omniRouteUrl}</div>
                   </div>
 
                   <div className="diag-card">

@@ -10,6 +10,8 @@ interface AgentCardProps {
   availableModels?: string[];
   mcpServers?: DiscoveredMcpServer[];
   onRefreshMcp?: () => void;
+  systemScanReport?: any;
+  workspaceContext?: { workspacePath: string; workspaceName: string } | null;
   sessionMode?: SessionMode;
   teamConfig?: TeamConfig;
   slotIndex?: number;
@@ -19,6 +21,8 @@ interface AgentCardProps {
   onSwitchAgent?: (newAgentKey: string) => void;
   onSendMessage: (text: string, attachments?: any[]) => void;
   onBroadcastTeam?: (text: string) => void;
+  onDeleteMessage?: (messageId: string) => void;
+  onRetryMessage?: (messageId: string) => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork: () => void;
@@ -38,6 +42,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   availableModels,
   mcpServers,
   onRefreshMcp,
+  systemScanReport,
+  workspaceContext,
   sessionMode,
   teamConfig,
   slotIndex,
@@ -47,6 +53,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onSwitchAgent,
   onSendMessage,
   onBroadcastTeam,
+  onDeleteMessage,
+  onRetryMessage,
   onSelectModel,
   onSelectPermissions,
   onFork,
@@ -89,10 +97,13 @@ export const AgentCard: React.FC<AgentCardProps> = ({
         agent={agent}
         allAgents={allAgents}
         availableModels={availableModels}
+        mcpServers={mcpServers}
         sessionMode={sessionMode}
         teamConfig={teamConfig}
         onSendMessage={onSendMessage}
         onBroadcastTeam={onBroadcastTeam}
+        onDeleteMessage={onDeleteMessage}
+        onRetryMessage={onRetryMessage}
         onSelectModel={onSelectModel}
         onSelectPermissions={onSelectPermissions}
         onFork={onFork}
@@ -103,6 +114,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
         onClose={() => setDrawerOpen(false)}
         mcpServers={mcpServers}
         onRefreshMcp={onRefreshMcp}
+        systemScanReport={systemScanReport}
+        workspaceContext={workspaceContext}
         onSelectSession={(sessionId) => {
           console.log('Selected session:', sessionId);
           setDrawerOpen(false);

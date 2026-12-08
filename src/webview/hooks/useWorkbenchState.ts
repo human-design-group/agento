@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import {
   AgentConfig,
+  AgentHarnessId,
   LayoutMode,
   SessionMode,
   TeamConfig,
@@ -10,6 +11,7 @@ import {
   DiscoveredMcpServer,
   ProviderConfig,
   ProviderTestResult,
+  ProviderType,
 } from '../types/workbench';
 import { AgentoSettings, DEFAULT_SETTINGS } from '../types/settings';
 import { getVSCodeApi } from './useVSCodeApi';
@@ -239,6 +241,27 @@ export function useWorkbenchState() {
   });
   const [providerTestResult, setProviderTestResult] = useState<ProviderTestResult | null>(null);
   const [isTestingProvider, setIsTestingProvider] = useState<boolean>(false);
+  const [oauthResult, setOauthResult] = useState<{ ok: boolean; provider: ProviderType; message: string; accountLabel?: string } | null>(null);
+  const [isOAuthPending, setIsOAuthPending] = useState<boolean>(false);
+
+  const startOAuthLogin = useCallback((provider: 'github-models' | 'openrouter') => {
+    setIsOAuthPending(true);
+    setOauthResult(null);
+    vscode.postMessage({ type: 'START_OAUTH_LOGIN', payload: { provider } });
+  }, [vscode]);
+
+  const signOutProvider = useCallback(() => {
+    setOauthResult(null);
+    vscode.postMessage({ type: 'SIGN_OUT_PROVIDER' });
+  }, [vscode]);
+
+  const launchCliLogin = useCallback((cliId: string) => {
+    vscode.postMessage({ type: 'LAUNCH_CLI_LOGIN', payload: { cliId } });
+  }, [vscode]);
+
+  const closeWorkbench = useCallback(() => {
+    vscode.postMessage({ type: 'CLOSE_WORKBENCH' });
+  }, [vscode]);
 
   const testProviderConnection = useCallback((config: ProviderConfig) => {
     setIsTestingProvider(true);
@@ -444,6 +467,10 @@ export function useWorkbenchState() {
             setProviderConfig((prev) => ({ ...prev, ...msg.payload }));
           }
           break;
+        case 'OAUTH_RESULT':
+          setIsOAuthPending(false);
+          setOauthResult(msg.payload);
+          break;
         case 'RESET_LAYOUT':
           resetLayout();
           break;
@@ -611,6 +638,21 @@ export function useWorkbenchState() {
     });
   }, [vscode]);
 
+  const setAgentHarness = useCallback((agentId: string, harness: AgentHarnessId) => {
+    setState((prev) => {
+      const newState = {
+        ...prev,
+        agents: prev.agents.map((a) =>
+          a.id === agentId || a.key === agentId
+            ? { ...a, harness, runtime: harness }
+            : a
+        ),
+      };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+  }, [vscode]);
+
   const sendMessageToAgent = useCallback((agentId: string, text: string, attachments?: any[]) => {
     if (!text.trim()) return;
 
@@ -619,6 +661,7 @@ export function useWorkbenchState() {
 
     let targetAgentId = agentId;
     let targetModel: string | undefined;
+    let targetHarness: AgentHarnessId | undefined;
     let dispatchText = text;
     let routedFromKey: string | undefined;
     let historyPayload: { role: 'user' | 'assistant'; content: string }[] = [];
@@ -646,6 +689,7 @@ export function useWorkbenchState() {
       if (mentionedAgent && sourceAgent && mentionedAgent.id !== sourceAgent.id) {
         targetAgentId = mentionedAgent.id;
         targetModel = mentionedAgent.selectedModel;
+        targetHarness = mentionedAgent.harness;
         dispatchText = mentionMatch![2].trim();
         routedFromKey = sourceAgent.key;
         historyPayload = buildHistory(mentionedAgent.messages);
@@ -686,6 +730,7 @@ export function useWorkbenchState() {
       }
 
       targetModel = sourceAgent?.selectedModel;
+      targetHarness = sourceAgent?.harness;
       historyPayload = sourceAgent ? buildHistory(sourceAgent.messages) : [];
       const userMsg = {
         id: `usr-${Date.now()}`,
@@ -712,6 +757,7 @@ export function useWorkbenchState() {
         agentId: targetAgentId,
         text: dispatchText,
         model: targetModel,
+        harness: targetHarness,
         attachments,
         routedFrom: routedFromKey,
         history: historyPayload,
@@ -912,12 +958,19 @@ export function useWorkbenchState() {
     vscode.postMessage({ type: 'COPY_REMOTE_URL', payload: { target, agentId } });
   }, [state.remoteInfo, vscode]);
 
-  const completeOnboarding = useCallback((mode: SessionMode, selectedSlots: string[]) => {
+  const completeOnboarding = useCallback((mode: SessionMode, selectedSlots: string[], harnessMap?: Record<string, AgentHarnessId>) => {
     setState((prev) => {
+      const updatedAgents = harnessMap
+        ? prev.agents.map((a) => {
+            const h = harnessMap[a.key];
+            return h ? { ...a, harness: h, runtime: h } : a;
+          })
+        : prev.agents;
       const newState: WorkbenchState = {
         ...prev,
         isOnboarded: true,
         sessionMode: mode,
+        agents: updatedAgents,
         panelSlots: selectedSlots.length > 0 ? selectedSlots : prev.panelSlots,
       };
       vscode.postMessage({
@@ -967,6 +1020,7 @@ export function useWorkbenchState() {
     setPanelSizes,
     setAgentModel,
     setAgentPermissions,
+    setAgentHarness,
     sendMessageToAgent,
     forkSession,
     newSession,
@@ -984,5 +1038,11 @@ export function useWorkbenchState() {
     isTestingProvider,
     testProviderConnection,
     saveProviderConfig,
+    oauthResult,
+    isOAuthPending,
+    startOAuthLogin,
+    signOutProvider,
+    launchCliLogin,
+    closeWorkbench,
   };
 }

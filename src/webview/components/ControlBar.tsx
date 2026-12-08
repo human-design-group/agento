@@ -7,7 +7,7 @@ import {
   IconLayout,
   IconSettings,
   IconMore2,
-  IconArrowRightS,
+  IconTeam,
 } from './FigmaIcons';
 import { SessionProjectConfigModal } from './SessionProjectConfigModal';
 import { ExtensionMoreMenu } from './ExtensionMoreMenu';
@@ -31,6 +31,8 @@ interface ControlBarProps {
   onCopyRemoteUrl: (target: 'session' | 'workspace' | 'shareCode') => void;
   onAddAgent: (agentKey: string) => void;
   onResetToFresh?: () => void;
+  onCloseWorkbench?: () => void;
+  isSetupIncomplete?: boolean;
 }
 
 export const ControlBar: React.FC<ControlBarProps> = ({
@@ -51,6 +53,8 @@ export const ControlBar: React.FC<ControlBarProps> = ({
   onCopyRemoteUrl,
   onAddAgent,
   onResetToFresh,
+  onCloseWorkbench,
+  isSetupIncomplete,
 }) => {
   const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
   const [isMoreMenuOpen, setIsMoreMenuOpen] = useState(false);
@@ -168,19 +172,31 @@ export const ControlBar: React.FC<ControlBarProps> = ({
             )}
           </div>
 
-          {/* 4. Session Control ⚙ */}
+          {/* 4. Team / Mode Switcher */}
           <button
             type="button"
             className="header-action-btn"
             onClick={() => setIsSessionModalOpen(true)}
-            title="Session Control & Concept 2 Config"
+            title="Switch Independent vs Team Mode & Workspaces"
+            data-name="team-mode-button"
+          >
+            <span>{sessionMode === 'team' ? 'Team Mode' : 'Mode'}</span>
+            <IconTeam size={18} color="#F5FCFF" />
+          </button>
+
+          {/* 5. Settings & Providers (Gear Icon -> SettingsModal) */}
+          <button
+            type="button"
+            className={`header-action-btn ${isSetupIncomplete ? 'active-action' : ''}`}
+            onClick={onOpenSettings}
+            title="Settings, OAuth Providers & CLI Harnesses"
             data-name="workbench-settings"
           >
-            <span>Session Control</span>
+            <span>Settings</span>
             <IconSettings size={20} color="#F5FCFF" />
           </button>
 
-          {/* 5. Extension More Options Button (...) */}
+          {/* 6. Extension More Options Button (...) */}
           <div className="relative" ref={moreMenuRef}>
             <button
               type="button"
@@ -203,6 +219,7 @@ export const ControlBar: React.FC<ControlBarProps> = ({
               onDuplicateSession={onDuplicateSession}
               onCopyRemoteUrl={onCopyRemoteUrl}
               onResetToFresh={onResetToFresh}
+              onCloseWorkbench={onCloseWorkbench}
             />
           </div>
         </div>

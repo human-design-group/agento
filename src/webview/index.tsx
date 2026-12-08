@@ -37,6 +37,7 @@ const App: React.FC = () => {
     reorderSlots,
     setAgentModel,
     setAgentPermissions,
+    setAgentHarness,
     sendMessageToAgent,
     forkSession,
     newSession,
@@ -52,7 +53,23 @@ const App: React.FC = () => {
     isTestingProvider,
     testProviderConnection,
     saveProviderConfig,
+    oauthResult,
+    isOAuthPending,
+    startOAuthLogin,
+    signOutProvider,
+    launchCliLogin,
+    closeWorkbench,
   } = useWorkbenchState();
+
+  const hasConfiguredAuth = Boolean(
+    providerConfig?.authMethod === 'oauth' ||
+    (providerConfig?.apiKey && providerConfig.apiKey.length > 0) ||
+    providerConfig?.type === 'ollama' ||
+    providerConfig?.type === 'lmstudio' ||
+    providerConfig?.type === 'omniroute'
+  );
+  const hasCliHarnessActive = state.agents.some((a) => a.harness && a.harness !== 'api');
+  const isSetupIncomplete = !hasConfiguredAuth && !hasCliHarnessActive;
 
   return (
     <div className="workbench-app">
@@ -74,7 +91,29 @@ const App: React.FC = () => {
         onCopyRemoteUrl={copyRemoteUrl}
         onAddAgent={(key) => addAgentSlot(key)}
         onResetToFresh={resetToFreshSessions}
+        onCloseWorkbench={closeWorkbench}
+        isSetupIncomplete={isSetupIncomplete}
       />
+
+      {isSetupIncomplete && !showOnboarding && (
+        <div className="setup-recovery-banner" role="status">
+          <div className="setup-recovery-text">
+            <strong>Setup incomplete:</strong> Connect via GitHub / OpenRouter OAuth, an API key, or a local CLI harness (Claude Code, Codex, Gemini, Ollama) to start chatting.
+          </div>
+          <div className="setup-recovery-actions">
+            <button type="button" className="btn-recovery primary" onClick={() => setShowOnboarding(true)}>
+              Open Setup Wizard
+            </button>
+            <button type="button" className="btn-recovery" onClick={() => startOAuthLogin('github-models')}>
+              Sign in with GitHub
+            </button>
+            <button type="button" className="btn-recovery" onClick={() => setShowSettings(true)}>
+              Open Settings
+            </button>
+          </div>
+        </div>
+      )}
+
       <GridContainer
         layoutMode={state.layoutMode}
         sessionMode={state.sessionMode}
@@ -91,6 +130,8 @@ const App: React.FC = () => {
         onBroadcastTeam={broadcastToTeam}
         onDeleteMessage={deleteMessage}
         onRetryMessage={retryMessage}
+        onOpenWalkthrough={() => setShowOnboarding(true)}
+        onOpenSettings={() => setShowSettings(true)}
         onSelectModel={setAgentModel}
         onSelectPermissions={setAgentPermissions}
         onForkSession={forkSession}
@@ -114,6 +155,10 @@ const App: React.FC = () => {
           providerConfig={providerConfig}
           providerTestResult={providerTestResult}
           isTestingProvider={isTestingProvider}
+          oauthResult={oauthResult}
+          isOAuthPending={isOAuthPending}
+          onStartOAuth={startOAuthLogin}
+          onLaunchCliLogin={launchCliLogin}
           onTestProvider={testProviderConnection}
           onSaveProvider={saveProviderConfig}
           onComplete={completeOnboarding}
@@ -129,11 +174,18 @@ const App: React.FC = () => {
           onSaveSettings={updateSettings}
           onResetSettings={resetSettings}
           availableAgents={state.agents}
+          systemScanReport={systemScanReport}
           diagnosticResults={diagnosticResults}
           onRunDiagnostics={runDiagnostics}
           providerConfig={providerConfig}
           providerTestResult={providerTestResult}
           isTestingProvider={isTestingProvider}
+          oauthResult={oauthResult}
+          isOAuthPending={isOAuthPending}
+          onStartOAuth={startOAuthLogin}
+          onSignOutProvider={signOutProvider}
+          onLaunchCliLogin={launchCliLogin}
+          onSetAgentHarness={setAgentHarness}
           onTestProvider={testProviderConnection}
           onSaveProvider={saveProviderConfig}
         />

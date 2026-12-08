@@ -23,6 +23,8 @@ interface AgentCardProps {
   onBroadcastTeam?: (text: string) => void;
   onDeleteMessage?: (messageId: string) => void;
   onRetryMessage?: (messageId: string) => void;
+  onOpenWalkthrough?: () => void;
+  onOpenSettings?: () => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork: () => void;
@@ -55,6 +57,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
   onBroadcastTeam,
   onDeleteMessage,
   onRetryMessage,
+  onOpenWalkthrough,
+  onOpenSettings,
   onSelectModel,
   onSelectPermissions,
   onFork,
@@ -104,6 +108,8 @@ export const AgentCard: React.FC<AgentCardProps> = ({
         onBroadcastTeam={onBroadcastTeam}
         onDeleteMessage={onDeleteMessage}
         onRetryMessage={onRetryMessage}
+        onOpenWalkthrough={onOpenWalkthrough}
+        onOpenSettings={onOpenSettings}
         onSelectModel={onSelectModel}
         onSelectPermissions={onSelectPermissions}
         onFork={onFork}

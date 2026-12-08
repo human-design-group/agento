@@ -23,6 +23,7 @@ interface ExtensionMoreMenuProps {
   onDuplicateSession: () => void;
   onCopyRemoteUrl: (target: 'session' | 'workspace' | 'shareCode') => void;
   onResetToFresh?: () => void;
+  onCloseWorkbench?: () => void;
 }
 
 export const ExtensionMoreMenu: React.FC<ExtensionMoreMenuProps> = ({
@@ -36,6 +37,7 @@ export const ExtensionMoreMenu: React.FC<ExtensionMoreMenuProps> = ({
   onDuplicateSession,
   onCopyRemoteUrl,
   onResetToFresh,
+  onCloseWorkbench,
 }) => {
   if (!isOpen) return null;
 
@@ -63,7 +65,7 @@ export const ExtensionMoreMenu: React.FC<ExtensionMoreMenuProps> = ({
         </div>
 
         <div className="menu-section">
-          {/* 1. Session Mode */}
+          {/* 1. Setup Wizard (Onboarding) */}
           <button
             className="menu-item"
             onClick={() => {
@@ -71,20 +73,20 @@ export const ExtensionMoreMenu: React.FC<ExtensionMoreMenuProps> = ({
               onClose();
             }}
           >
-            <IconTeam size={16} color="#F5FCFF" className="menu-icon" />
-            <span>Session Mode</span>
+            <IconTeam size={16} color="#0094D9" className="menu-icon" />
+            <span>Setup Wizard (Onboarding)</span>
           </button>
 
-          {/* 2. Workbench Layout */}
+          {/* 2. Settings, Providers & OAuth */}
           <button
             className="menu-item"
             onClick={() => {
+              onOpenSettings();
               onClose();
             }}
           >
             <IconSettings3 size={16} color="#F5FCFF" className="menu-icon" />
-            <span>Workbench Layout</span>
-            <IconArrowRightS size={14} color="#939698" style={{ marginLeft: 'auto' }} />
+            <span>Settings, Providers &amp; OAuth</span>
           </button>
 
           {/* 3. Export All Current Sessions */}
@@ -159,11 +161,12 @@ export const ExtensionMoreMenu: React.FC<ExtensionMoreMenuProps> = ({
         </div>
 
         <div className="menu-footer-actions">
-          {/* 8. Close Agento Workbench */}
+          {/* Close Agento Workbench */}
           <button
             className="menu-item-destructive-pill"
             onClick={() => {
               onClose();
+              onCloseWorkbench?.();
             }}
           >
             <IconCloseCircle size={16} color="#D96B00" />

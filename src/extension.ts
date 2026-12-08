@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import * as fs from 'fs';
+import * as crypto from 'crypto';
 import { WebviewToHostMessage, WorkbenchState, RemoteShareInfo } from './webview/types/workbench';
 import { RemoteControlServer } from './bridge/remoteServer';
 import { AgentBackend, TeamExecutionContext, DelegationEvent } from './services/agentBackend';
@@ -13,6 +14,12 @@ const agentBackend = new AgentBackend();
 const systemScanner = new SystemScanner();
 const STATE_STORAGE_KEY = 'nahWorkbench.persistedState';
 
+interface PendingPkceAuth {
+  verifier: string;
+  createdAt: number;
+}
+const pendingPkceMap = new Map<string, PendingPkceAuth>();
+
 export function activate(context: vscode.ExtensionContext) {
   console.log('Agento — Agent Workbench extension activated');
 
@@ -20,6 +27,76 @@ export function activate(context: vscode.ExtensionContext) {
   remoteServer = new RemoteControlServer({
     port: 4545,
     extensionPath: context.extensionPath,
+    onOAuthCallback: async (code: string, state: string) => {
+      const pending = pendingPkceMap.get(state);
+      if (!pending || Date.now() - pending.createdAt > 5 * 60 * 1000) {
+        pendingPkceMap.delete(state);
+        currentPanel?.webview.postMessage({
+          type: 'OAUTH_RESULT',
+          payload: { ok: false, provider: 'openrouter', message: 'OAuth session expired or invalid state.' },
+        });
+        return { ok: false, message: 'OAuth session expired or invalid state.' };
+      }
+      pendingPkceMap.delete(state);
+      if (!code) {
+        currentPanel?.webview.postMessage({
+          type: 'OAUTH_RESULT',
+          payload: { ok: false, provider: 'openrouter', message: 'Missing authorization code.' },
+        });
+        return { ok: false, message: 'Missing authorization code.' };
+      }
+
+      try {
+        const resp = await fetch('https://openrouter.ai/api/v1/auth/keys', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code,
+            code_verifier: pending.verifier,
+            code_challenge_method: 'S256',
+          }),
+        });
+        if (!resp.ok) {
+          const errText = await resp.text();
+          throw new Error(`OpenRouter token exchange failed (${resp.status}): ${errText.slice(0, 120)}`);
+        }
+        const json = (await resp.json()) as any;
+        const apiKey = json.key as string;
+        if (!apiKey) {
+          throw new Error('OpenRouter did not return an API key.');
+        }
+
+        const newConfig = {
+          type: 'openrouter' as const,
+          baseUrl: 'https://openrouter.ai/api/v1',
+          apiKey,
+          authMethod: 'oauth' as const,
+          accountLabel: 'OpenRouter OAuth',
+        };
+        agentBackend.setProviderConfig(newConfig);
+        await context.secrets.store('agento.providerApiKey', apiKey);
+        const sanitized = { ...newConfig, apiKey: '••••••••' };
+        await context.workspaceState.update('agento.providerConfig', sanitized);
+
+        const updatedModels = await agentBackend.fetchModels();
+        if (currentPanel) {
+          currentPanel.webview.postMessage({ type: 'PROVIDER_CONFIG_UPDATE', payload: sanitized });
+          currentPanel.webview.postMessage({ type: 'AVAILABLE_MODELS_UPDATE', payload: updatedModels });
+          currentPanel.webview.postMessage({
+            type: 'OAUTH_RESULT',
+            payload: { ok: true, provider: 'openrouter', message: 'Connected to OpenRouter via OAuth!', accountLabel: 'OpenRouter OAuth' },
+          });
+        }
+        return { ok: true, message: 'OpenRouter OAuth connected successfully.' };
+      } catch (err: any) {
+        const msg = err?.message || 'OpenRouter OAuth failed.';
+        currentPanel?.webview.postMessage({
+          type: 'OAUTH_RESULT',
+          payload: { ok: false, provider: 'openrouter', message: msg },
+        });
+        return { ok: false, message: msg };
+      }
+    },
     onClientMessage: (msg) => {
       console.log('[RemoteServer Msg]', msg);
       if (currentPanel) {
@@ -273,13 +350,16 @@ export function activate(context: vscode.ExtensionContext) {
       async (message: WebviewToHostMessage) => {
         switch (message.type) {
           case 'SEND_AGENT_MESSAGE': {
-            const { agentId, text, model, history } = message.payload;
+            const { agentId, text, model, harness, history } = message.payload;
             const teamContext = getTeamExecutionContext();
+            const cwd = getWorkspaceRoots()[0] || undefined;
             agentBackend
               .executeMessage(agentId, text, model, 0, {
                 teamContext,
                 onDelegation: emitDelegationEvent,
                 history,
+                harness,
+                cwd,
               })
               .then((res) => {
                 if (currentPanel) {
@@ -398,6 +478,97 @@ export function activate(context: vscode.ExtensionContext) {
               });
             }
             vscode.window.showInformationMessage(`Agento: ${config.type.toUpperCase()} provider configuration saved.`);
+            break;
+          }
+          case 'START_OAUTH_LOGIN': {
+            const { provider } = message.payload;
+            if (provider === 'github-models') {
+              try {
+                const session = await vscode.authentication.getSession('github', ['read:user'], { createIfNone: true });
+                const newConfig = {
+                  type: 'github-models' as const,
+                  baseUrl: 'https://models.inference.ai.azure.com',
+                  apiKey: session.accessToken,
+                  authMethod: 'oauth' as const,
+                  accountLabel: session.account.label,
+                };
+                agentBackend.setProviderConfig(newConfig);
+                await context.secrets.store('agento.providerApiKey', session.accessToken);
+                const sanitized = { ...newConfig, apiKey: '••••••••' };
+                await context.workspaceState.update('agento.providerConfig', sanitized);
+                const updatedModels = await agentBackend.fetchModels();
+                if (currentPanel) {
+                  currentPanel.webview.postMessage({ type: 'PROVIDER_CONFIG_UPDATE', payload: sanitized });
+                  currentPanel.webview.postMessage({ type: 'AVAILABLE_MODELS_UPDATE', payload: updatedModels });
+                  currentPanel.webview.postMessage({
+                    type: 'OAUTH_RESULT',
+                    payload: {
+                      ok: true,
+                      provider: 'github-models',
+                      message: `Signed in as ${session.account.label} via GitHub OAuth!`,
+                      accountLabel: session.account.label,
+                    },
+                  });
+                }
+              } catch (err: any) {
+                currentPanel?.webview.postMessage({
+                  type: 'OAUTH_RESULT',
+                  payload: {
+                    ok: false,
+                    provider: 'github-models',
+                    message: err?.message || 'GitHub OAuth sign-in was cancelled or unavailable.',
+                  },
+                });
+              }
+            } else if (provider === 'openrouter') {
+              try {
+                const verifier = crypto.randomBytes(32).toString('base64url');
+                const challenge = crypto.createHash('sha256').update(verifier).digest('base64url');
+                const state = crypto.randomBytes(16).toString('hex');
+                pendingPkceMap.set(state, { verifier, createdAt: Date.now() });
+
+                const port = remoteServer?.getPort() || 4545;
+                const callbackUrl = `http://127.0.0.1:${port}/oauth/openrouter/callback?state=${encodeURIComponent(state)}`;
+                const authUrl = `https://openrouter.ai/auth?callback_url=${encodeURIComponent(callbackUrl)}&code_challenge=${encodeURIComponent(challenge)}&code_challenge_method=S256`;
+                await vscode.env.openExternal(vscode.Uri.parse(authUrl));
+              } catch (err: any) {
+                currentPanel?.webview.postMessage({
+                  type: 'OAUTH_RESULT',
+                  payload: { ok: false, provider: 'openrouter', message: err?.message || 'Failed to open OpenRouter OAuth.' },
+                });
+              }
+            }
+            break;
+          }
+          case 'SIGN_OUT_PROVIDER': {
+            await context.secrets.delete('agento.providerApiKey');
+            const cleared = { type: 'openrouter' as const, baseUrl: 'https://openrouter.ai/api/v1', apiKey: '', authMethod: undefined, accountLabel: undefined };
+            agentBackend.setProviderConfig(cleared);
+            await context.workspaceState.update('agento.providerConfig', cleared);
+            if (currentPanel) {
+              currentPanel.webview.postMessage({ type: 'PROVIDER_CONFIG_UPDATE', payload: cleared });
+            }
+            break;
+          }
+          case 'LAUNCH_CLI_LOGIN': {
+            const loginCmdMap: Record<string, string> = {
+              claude: 'claude',
+              codex: 'codex login',
+              'gemini-cli': 'gemini',
+              'cursor-agent': 'cursor-agent login',
+              opencode: 'opencode auth login',
+              gh: 'gh auth login',
+            };
+            const cmd = loginCmdMap[message.payload.cliId];
+            if (cmd) {
+              const term = vscode.window.createTerminal({ name: `Agento: ${message.payload.cliId} Login` });
+              term.show();
+              term.sendText(cmd);
+            }
+            break;
+          }
+          case 'CLOSE_WORKBENCH': {
+            currentPanel?.dispose();
             break;
           }
           case 'LOG':

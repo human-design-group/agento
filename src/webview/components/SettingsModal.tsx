@@ -28,7 +28,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { AgentoSettings, DEFAULT_SETTINGS } from '../types/settings';
-import { AgentConfig, DiagnosticCheckResult, LayoutMode, SessionMode, ProviderConfig, ProviderTestResult, ProviderType } from '../types/workbench';
+import { AgentConfig, AgentHarnessId, DiagnosticCheckResult, LayoutMode, SessionMode, ProviderConfig, ProviderTestResult, ProviderType } from '../types/workbench';
 import { AgentoLogo } from './AgentoLogo';
 
 interface SettingsModalProps {
@@ -38,11 +38,18 @@ interface SettingsModalProps {
   onSaveSettings: (newSettings: AgentoSettings) => void;
   onResetSettings: () => void;
   availableAgents: AgentConfig[];
+  systemScanReport?: { clis?: { id: string; name: string; executable: string; installed: boolean; path?: string; supportsOAuth?: boolean; authNote?: string; installHint?: string }[] } | null;
   diagnosticResults?: DiagnosticCheckResult;
   onRunDiagnostics?: () => void;
   providerConfig?: ProviderConfig;
   providerTestResult?: ProviderTestResult | null;
   isTestingProvider?: boolean;
+  oauthResult?: { ok: boolean; provider: ProviderType; message: string; accountLabel?: string } | null;
+  isOAuthPending?: boolean;
+  onStartOAuth?: (provider: 'github-models' | 'openrouter') => void;
+  onSignOutProvider?: () => void;
+  onLaunchCliLogin?: (cliId: string) => void;
+  onSetAgentHarness?: (agentId: string, harness: AgentHarnessId) => void;
   onTestProvider?: (config: ProviderConfig) => void;
   onSaveProvider?: (config: ProviderConfig) => void;
 }
@@ -56,11 +63,18 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSaveSettings,
   onResetSettings,
   availableAgents,
+  systemScanReport,
   diagnosticResults,
   onRunDiagnostics,
   providerConfig,
   providerTestResult,
   isTestingProvider = false,
+  oauthResult,
+  isOAuthPending = false,
+  onStartOAuth,
+  onSignOutProvider,
+  onLaunchCliLogin,
+  onSetAgentHarness,
   onTestProvider,
   onSaveProvider,
 }) => {
@@ -96,7 +110,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
 
   const selectProviderPreset = (type: ProviderType) => {
     setProviderType(type);
-    if (type === 'openrouter') {
+    if (type === 'github-models') {
+      setProviderBaseUrl('https://models.inference.ai.azure.com');
+    } else if (type === 'openrouter') {
       setProviderBaseUrl('https://openrouter.ai/api/v1');
     } else if (type === 'anthropic') {
       setProviderBaseUrl('https://api.anthropic.com');
@@ -358,25 +374,81 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* TAB: AGENTS & RUNTIMES */}
             {activeTab === 'agents' && (
               <div className="settings-section">
-                <h3 className="section-title">Agents & Runtimes</h3>
-                <p className="section-desc">Manage CLI binary paths, model defaults, and runtime execution limits.</p>
+                <h3 className="section-title">Agents &amp; CLI Harnesses</h3>
+                <p className="section-desc">Assign each workbench panel to Cloud/OAuth API or a local coding-agent CLI harness, and sign in to installed CLIs.</p>
 
-                <div className="setting-row-toggle">
-                  <div>
-                    <div className="setting-label">CLI Direct Fallback</div>
-                    <div className="setting-help">Directly invoke local CLI binaries when ACP gateway is offline.</div>
+                <div className="setting-group">
+                  <label className="setting-label">Per-Panel Execution Harness</label>
+                  <span className="setting-help">Choose whether each agent panel routes through your configured API/OAuth provider or a local CLI binary.</span>
+
+                  <div className="cli-paths-table">
+                    {availableAgents.map((agent) => {
+                      const currentHarness = agent.harness || 'api';
+                      return (
+                        <div key={agent.id} className="cli-path-row">
+                          <div className="agent-meta">
+                            <span className="agent-name-cell">{agent.name}</span>
+                            <span className="agent-runtime-cell">(@{agent.key})</span>
+                          </div>
+                          <div className="agent-inputs">
+                            <select
+                              className="settings-select"
+                              value={currentHarness}
+                              onChange={(e) => onSetAgentHarness?.(agent.id, e.target.value as AgentHarnessId)}
+                            >
+                              <option value="api">Cloud / OAuth / Local API ({providerType.toUpperCase()})</option>
+                              <option value="claude">Claude Code CLI (claude)</option>
+                              <option value="codex">OpenAI Codex CLI (codex)</option>
+                              <option value="gemini-cli">Gemini CLI (gemini)</option>
+                              <option value="cursor-agent">Cursor Agent CLI (cursor-agent)</option>
+                              <option value="opencode">OpenCode CLI (opencode)</option>
+                              <option value="aider">Aider CLI (aider)</option>
+                            </select>
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
-                  <input
-                    type="checkbox"
-                    className="toggle-switch"
-                    checked={formData.agents.enableCliFallback}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        agents: { ...formData.agents, enableCliFallback: e.target.checked },
-                      })
-                    }
-                  />
+                </div>
+
+                <div className="setting-group">
+                  <label className="setting-label">Detected CLI Harnesses &amp; Terminal OAuth</label>
+                  <span className="setting-help">Launch an integrated terminal to sign in to any installed CLI via OAuth.</span>
+                  <div className="cli-harness-grid">
+                    {(systemScanReport?.clis && systemScanReport.clis.length > 0
+                      ? systemScanReport.clis
+                      : [
+                          { id: 'claude', name: 'Claude Code CLI', executable: 'claude', installed: false, supportsOAuth: true, installHint: 'npm i -g @anthropic-ai/claude-code' },
+                          { id: 'codex', name: 'OpenAI Codex CLI', executable: 'codex', installed: false, supportsOAuth: true, installHint: 'npm i -g @openai/codex' },
+                          { id: 'gemini-cli', name: 'Gemini CLI', executable: 'gemini', installed: false, supportsOAuth: true, installHint: 'npm i -g @google/gemini-cli' },
+                          { id: 'cursor-agent', name: 'Cursor Agent CLI', executable: 'cursor-agent', installed: false, supportsOAuth: true, installHint: 'curl https://cursor.com/install -fsS | bash' },
+                          { id: 'opencode', name: 'OpenCode CLI', executable: 'opencode', installed: false, supportsOAuth: true, installHint: 'npm i -g opencode-ai' },
+                          { id: 'aider', name: 'Aider CLI', executable: 'aider', installed: false, supportsOAuth: false, installHint: 'pip install aider-chat' },
+                          { id: 'ollama', name: 'Ollama Local LLM', executable: 'ollama', installed: false, supportsOAuth: false, installHint: 'brew install ollama' },
+                        ]
+                    ).map((cli) => (
+                      <div key={cli.id} className={`cli-harness-card ${cli.installed ? 'installed' : ''}`}>
+                        <div className="cli-harness-top">
+                          <span className="cli-harness-name">{cli.name}</span>
+                          <span className={`cli-harness-badge ${cli.installed ? 'ok' : ''}`}>
+                            {cli.installed ? 'Installed' : 'Not Found'}
+                          </span>
+                        </div>
+                        <div className="cli-harness-meta">
+                          {cli.installed ? cli.authNote || cli.path : cli.installHint || `Install ${cli.executable}`}
+                        </div>
+                        {cli.installed && cli.supportsOAuth && onLaunchCliLogin && (
+                          <button
+                            type="button"
+                            className="cli-login-btn"
+                            onClick={() => onLaunchCliLogin(cli.id)}
+                          >
+                            <span>Sign in via Terminal</span>
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
 
                 <div className="setting-group">
@@ -394,64 +466,6 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     }
                     className="settings-input"
                   />
-                </div>
-
-                <div className="setting-group">
-                  <label className="setting-label">CLI Binary Executable Paths</label>
-                  <span className="setting-help">Specify custom paths or global commands for agent runtimes.</span>
-
-                  <div className="cli-paths-table">
-                    {allAgentKeys.map((agent) => {
-                      const currentPath = formData.agents.cliPaths[agent.key] || agent.key;
-                      const currentModel = formData.agents.defaultModels[agent.key] || '';
-                      return (
-                        <div key={agent.key} className="cli-path-row">
-                          <div className="agent-meta">
-                            <span className="agent-name-cell">{agent.name}</span>
-                            <span className="agent-runtime-cell">({agent.runtime})</span>
-                          </div>
-                          <div className="agent-inputs">
-                            <input
-                              type="text"
-                              placeholder={`Binary (e.g. ${agent.key})`}
-                              value={currentPath}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  agents: {
-                                    ...formData.agents,
-                                    cliPaths: {
-                                      ...formData.agents.cliPaths,
-                                      [agent.key]: e.target.value,
-                                    },
-                                  },
-                                })
-                              }
-                              className="settings-input small"
-                            />
-                            <input
-                              type="text"
-                              placeholder="Default Model (e.g. claude-3-7-sonnet)"
-                              value={currentModel}
-                              onChange={(e) =>
-                                setFormData({
-                                  ...formData,
-                                  agents: {
-                                    ...formData.agents,
-                                    defaultModels: {
-                                      ...formData.agents.defaultModels,
-                                      [agent.key]: e.target.value,
-                                    },
-                                  },
-                                })
-                              }
-                              className="settings-input small"
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
                 </div>
               </div>
             )}
@@ -562,10 +576,64 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
             {/* TAB: GATEWAYS & BRIDGES */}
             {activeTab === 'gateway' && (
               <div className="settings-section">
-                <h3 className="section-title">Model Provider & API Credentials</h3>
+                <h3 className="section-title">Model Provider, OAuth &amp; API Credentials</h3>
                 <p className="section-desc">
-                  Configure direct cloud API access (OpenRouter, Anthropic, OpenAI, Gemini) or offline local models (Ollama, LM Studio). Stored securely via VS Code SecretStorage.
+                  Sign in with OAuth (GitHub / OpenRouter), paste a direct API key, or connect local Ollama / LM Studio. Stored encrypted in VS Code SecretStorage.
                 </p>
+
+                {/* One-Click OAuth Row */}
+                <div className="oauth-cards-row" style={{ marginBottom: '14px' }}>
+                  <button
+                    type="button"
+                    className={`oauth-action-card ${
+                      providerConfig?.type === 'github-models' && providerConfig?.authMethod === 'oauth' ? 'is-connected' : ''
+                    }`}
+                    disabled={isOAuthPending}
+                    onClick={() => onStartOAuth?.('github-models')}
+                  >
+                    <div className="oauth-card-text">
+                      <span className="oauth-card-title">
+                        {providerConfig?.type === 'github-models' && providerConfig?.authMethod === 'oauth'
+                          ? `GitHub OAuth (${providerConfig.accountLabel || 'Connected'})`
+                          : 'Sign in with GitHub (OAuth)'}
+                      </span>
+                      <span className="oauth-card-sub">GPT-4o, o3-mini, DeepSeek-R1 via GitHub Models</span>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    className={`oauth-action-card ${
+                      providerConfig?.type === 'openrouter' && providerConfig?.authMethod === 'oauth' ? 'is-connected' : ''
+                    }`}
+                    disabled={isOAuthPending}
+                    onClick={() => onStartOAuth?.('openrouter')}
+                  >
+                    <div className="oauth-card-text">
+                      <span className="oauth-card-title">
+                        {providerConfig?.type === 'openrouter' && providerConfig?.authMethod === 'oauth'
+                          ? 'OpenRouter OAuth Connected'
+                          : 'Sign in with OpenRouter (OAuth PKCE)'}
+                      </span>
+                      <span className="oauth-card-sub">1-click browser sign-in for all frontier models</span>
+                    </div>
+                  </button>
+                </div>
+
+                {providerConfig?.authMethod === 'oauth' && onSignOutProvider && (
+                  <div style={{ marginBottom: '12px', display: 'flex', justifyContent: 'flex-end' }}>
+                    <button type="button" className="btn-diag-action" onClick={onSignOutProvider}>
+                      <span>Sign Out ({providerConfig.accountLabel || providerConfig.type})</span>
+                    </button>
+                  </div>
+                )}
+
+                {oauthResult && (
+                  <div className={`oauth-feedback-banner ${oauthResult.ok ? 'ok' : 'err'}`} style={{ marginBottom: '12px' }}>
+                    {oauthResult.ok ? <CheckCircle2 size={14} /> : <AlertCircle size={14} />}
+                    <span>{oauthResult.message}</span>
+                  </div>
+                )}
 
                 {/* Provider Preset Buttons */}
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginBottom: '16px' }}>

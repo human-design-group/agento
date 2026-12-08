@@ -2,6 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { spawn, execSync } from 'child_process';
+import { AgentHarnessId, ProviderType as WebviewProviderType } from '../webview/types/workbench';
 
 export interface DiscoveredAgent {
   key: string;
@@ -17,21 +18,15 @@ export interface ModelCatalog {
   models: string[];
 }
 
-export type ProviderType =
-  | 'omniroute'
-  | 'openrouter'
-  | 'openai'
-  | 'anthropic'
-  | 'gemini'
-  | 'ollama'
-  | 'lmstudio'
-  | 'custom';
+export type ProviderType = WebviewProviderType;
 
 export interface ProviderConfig {
   type: ProviderType;
   baseUrl?: string;
   apiKey?: string;
   defaultModel?: string;
+  authMethod?: 'oauth' | 'apikey' | 'local' | 'cli';
+  accountLabel?: string;
 }
 
 export interface ProviderTestResult {
@@ -66,6 +61,8 @@ export interface ExecuteMessageOptions {
   teamContext?: TeamExecutionContext;
   onDelegation?: (event: DelegationEvent) => void;
   history?: ChatHistoryTurn[];
+  harness?: AgentHarnessId;
+  cwd?: string;
 }
 
 export interface AgentExecutionResult {
@@ -137,6 +134,8 @@ export class AgentBackend {
 
   public getDefaultModelForProvider(type: ProviderType = this.providerConfig.type): string {
     switch (type) {
+      case 'github-models':
+        return 'gpt-4o';
       case 'anthropic':
         return 'claude-3-5-sonnet-20241022';
       case 'openai':
@@ -310,6 +309,19 @@ export class AgentBackend {
   public async fetchModels(): Promise<ModelCatalog> {
     const type = this.providerConfig.type;
 
+    if (type === 'github-models') {
+      return {
+        combos: [],
+        models: [
+          'gpt-4o',
+          'gpt-4o-mini',
+          'o3-mini',
+          'DeepSeek-R1',
+          'Meta-Llama-3.3-70B-Instruct',
+        ],
+      };
+    }
+
     if (type === 'openrouter') {
       const curated = [
         'anthropic/claude-3.5-sonnet',
@@ -464,6 +476,10 @@ export class AgentBackend {
       }
     }
 
+    if (options?.harness && options.harness !== 'api' && options.harness !== 'ollama' && depth === 0) {
+      return this.runCliHarness(options.harness, prompt, systemPrompt, options.cwd, startTime);
+    }
+
     const effectiveModel = modelName?.trim() || this.getDefaultModelForProvider();
 
     if (this.providerConfig.type === 'omniroute') {
@@ -473,9 +489,9 @@ export class AgentBackend {
     if (this.providerConfig.type === 'anthropic') {
       if (!this.providerConfig.apiKey) {
         return {
-          content: `[${cleanKey.toUpperCase()}]: Anthropic API key is not configured yet. Open Settings (gear icon) or the Walkthrough to add your Anthropic API key.`,
+          content: `[${cleanKey.toUpperCase()}]: Anthropic API key is not configured yet. Open Setup Wizard or Settings to add your API key (or sign in with GitHub / OpenRouter OAuth).`,
           thinking: 'Missing Anthropic API key.',
-          toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure API Key in Settings' }],
+          toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure Provider or OAuth' }],
           tokens: 0,
           latencyMs: Date.now() - startTime,
         };
@@ -483,18 +499,174 @@ export class AgentBackend {
       return this.queryAnthropicDirect(cleanKey, systemPrompt, prompt, effectiveModel, startTime, options?.history);
     }
 
-    const requiresKey = ['openrouter', 'openai', 'gemini'].includes(this.providerConfig.type);
+    const requiresKey = ['github-models', 'openrouter', 'openai', 'gemini'].includes(this.providerConfig.type);
     if (requiresKey && !this.providerConfig.apiKey) {
       return {
-        content: `[${cleanKey.toUpperCase()}]: ${this.providerConfig.type.toUpperCase()} API key is not configured yet. Open Settings (gear icon) or the Walkthrough to add your API key (or switch to local Ollama).`,
-        thinking: `Missing ${this.providerConfig.type} API key.`,
-        toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure Provider in Settings' }],
+        content: `[${cleanKey.toUpperCase()}]: ${this.providerConfig.type.toUpperCase()} authentication is not configured yet. Click "Open Setup Wizard" or "Sign in with GitHub" in the top banner to connect.`,
+        thinking: `Missing ${this.providerConfig.type} credentials.`,
+        toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Configure Provider or OAuth' }],
         tokens: 0,
         latencyMs: Date.now() - startTime,
       };
     }
 
     return this.queryOpenAICompatible(this.providerConfig, cleanKey, systemPrompt, prompt, effectiveModel, startTime, depth, options);
+  }
+
+  private findCliBinary(candidates: string[]): string | null {
+    const extraDirs = [
+      path.join(os.homedir(), '.local', 'bin'),
+      path.join(os.homedir(), '.npm-global', 'bin'),
+      '/usr/local/bin',
+      '/opt/homebrew/bin',
+    ];
+    for (const bin of candidates) {
+      for (const dir of extraDirs) {
+        const full = path.join(dir, bin);
+        if (fs.existsSync(full)) return full;
+      }
+      try {
+        const resolved = execSync(`PATH="${this.getAugmentedEnv().PATH}" which ${bin}`, {
+          encoding: 'utf8',
+          stdio: ['ignore', 'pipe', 'ignore'],
+          timeout: 1000,
+        }).trim();
+        if (resolved && fs.existsSync(resolved)) return resolved;
+      } catch {
+        // continue
+      }
+    }
+    return null;
+  }
+
+  private runCliHarness(
+    harness: AgentHarnessId,
+    prompt: string,
+    systemPrompt: string,
+    cwd: string | undefined,
+    startTime: number,
+    timeoutMs: number = 90000
+  ): Promise<AgentExecutionResult> {
+    const specMap: Record<string, { bins: string[]; args: (p: string) => string[]; label: string }> = {
+      claude: {
+        bins: ['claude'],
+        args: (p) => ['-p', p, '--output-format', 'text'],
+        label: 'Claude Code CLI',
+      },
+      codex: {
+        bins: ['codex'],
+        args: (p) => ['exec', p],
+        label: 'OpenAI Codex CLI',
+      },
+      'gemini-cli': {
+        bins: ['gemini'],
+        args: (p) => ['-p', p],
+        label: 'Gemini CLI',
+      },
+      'cursor-agent': {
+        bins: ['cursor-agent', 'agent'],
+        args: (p) => ['-p', p],
+        label: 'Cursor Agent CLI',
+      },
+      opencode: {
+        bins: ['opencode'],
+        args: (p) => ['run', p],
+        label: 'OpenCode CLI',
+      },
+      aider: {
+        bins: ['aider'],
+        args: (p) => ['--message', p, '--yes-always', '--no-auto-commits'],
+        label: 'Aider CLI',
+      },
+    };
+
+    const spec = specMap[harness];
+    if (!spec) {
+      return Promise.resolve({
+        content: `Unknown CLI harness "${harness}". Switch this panel to API / OAuth in Settings.`,
+        toolCalls: [{ name: 'Harness Error', status: 'error', summary: harness }],
+        tokens: 0,
+        latencyMs: Date.now() - startTime,
+      });
+    }
+
+    const binPath = this.findCliBinary(spec.bins);
+    if (!binPath) {
+      return Promise.resolve({
+        content: `${spec.label} was not found on your PATH. Install it or switch this panel to API / OAuth in Settings → Agents & Harnesses.`,
+        toolCalls: [{ name: 'Setup Required', status: 'error', summary: `${spec.label} not installed` }],
+        tokens: 0,
+        latencyMs: Date.now() - startTime,
+      });
+    }
+
+    const combinedPrompt = `${systemPrompt}\n\nUser request:\n${prompt}`;
+
+    return new Promise((resolve) => {
+      let finished = false;
+      const proc = spawn(binPath, spec.args(combinedPrompt), {
+        cwd: cwd && fs.existsSync(cwd) ? cwd : os.homedir(),
+        env: this.getAugmentedEnv(),
+        shell: false,
+      });
+
+      let stdout = '';
+      let stderr = '';
+
+      const timer = setTimeout(() => {
+        if (!finished) {
+          finished = true;
+          proc.kill('SIGTERM');
+          resolve({
+            content: `${spec.label} timed out after ${Math.round(timeoutMs / 1000)}s.`,
+            toolCalls: [{ name: spec.label, status: 'error', summary: 'Timed out' }],
+            tokens: 0,
+            latencyMs: Date.now() - startTime,
+          });
+        }
+      }, timeoutMs);
+
+      proc.stdout.on('data', (d) => (stdout += d.toString()));
+      proc.stderr.on('data', (d) => (stderr += d.toString()));
+
+      proc.on('close', (code) => {
+        clearTimeout(timer);
+        if (finished) return;
+        finished = true;
+        const cleanOut = stdout.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '').trim();
+        const cleanErr = stderr.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '').trim();
+        const latencyMs = Date.now() - startTime;
+
+        if (code === 0 && cleanOut) {
+          resolve({
+            content: cleanOut,
+            thinking: `Executed via ${spec.label} (${path.basename(binPath)}).`,
+            toolCalls: [{ name: spec.label, status: 'done', summary: 'CLI execution complete' }],
+            tokens: Math.ceil(cleanOut.length / 4),
+            latencyMs,
+          });
+        } else {
+          resolve({
+            content: `${spec.label} exited with code ${code}${cleanErr ? `: ${cleanErr.slice(0, 300)}` : ''}. If you haven't signed in yet, click "Sign in via Terminal" in Settings → Agents & Harnesses.`,
+            toolCalls: [{ name: 'Setup Required', status: 'error', summary: `${spec.label} auth/exec failed` }],
+            tokens: 0,
+            latencyMs,
+          });
+        }
+      });
+
+      proc.on('error', (err) => {
+        clearTimeout(timer);
+        if (finished) return;
+        finished = true;
+        resolve({
+          content: `Failed to launch ${spec.label}: ${err.message}`,
+          toolCalls: [{ name: 'Setup Required', status: 'error', summary: err.message }],
+          tokens: 0,
+          latencyMs: Date.now() - startTime,
+        });
+      });
+    });
   }
 
   private getDefaultModelForAgent(key: string): string {
@@ -896,6 +1068,35 @@ export class AgentBackend {
         return { ok: false, message: `LM Studio returned HTTP ${resp.status}. Ensure local server is started.`, latencyMs };
       }
 
+      if (config.type === 'github-models') {
+        if (!config.apiKey) {
+          return { ok: false, message: 'Sign in with GitHub OAuth to use GitHub Models.', latencyMs: 0 };
+        }
+        const resp = await fetch('https://models.inference.ai.azure.com/chat/completions', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${config.apiKey}`,
+          },
+          body: JSON.stringify({
+            model: 'gpt-4o-mini',
+            max_tokens: 1,
+            messages: [{ role: 'user', content: 'ping' }],
+          }),
+        });
+        const latencyMs = Date.now() - start;
+        if (resp.ok) {
+          return {
+            ok: true,
+            message: `Connected to GitHub Models (${latencyMs}ms)`,
+            latencyMs,
+            models: ['gpt-4o', 'gpt-4o-mini', 'o3-mini', 'DeepSeek-R1', 'Meta-Llama-3.3-70B-Instruct'],
+          };
+        }
+        const err = await resp.text();
+        return { ok: false, message: `GitHub Models error (HTTP ${resp.status}): ${err.slice(0, 100)}`, latencyMs };
+      }
+
       if (config.type === 'openrouter') {
         if (!config.apiKey) {
           return { ok: false, message: 'OpenRouter API key is required.', latencyMs: 0 };
@@ -1044,7 +1245,8 @@ export class AgentBackend {
     options?: ExecuteMessageOptions
   ): Promise<AgentExecutionResult> {
     let baseUrl = config.baseUrl || 'https://api.openai.com/v1';
-    if (config.type === 'openrouter') baseUrl = 'https://openrouter.ai/api/v1';
+    if (config.type === 'github-models') baseUrl = 'https://models.inference.ai.azure.com';
+    else if (config.type === 'openrouter') baseUrl = 'https://openrouter.ai/api/v1';
     else if (config.type === 'ollama') baseUrl = 'http://localhost:11434/v1';
     else if (config.type === 'lmstudio') baseUrl = 'http://localhost:1234/v1';
     else if (config.type === 'gemini') baseUrl = 'https://generativelanguage.googleapis.com/v1beta/openai';

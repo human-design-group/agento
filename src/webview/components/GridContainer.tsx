@@ -21,6 +21,8 @@ interface GridContainerProps {
   onBroadcastTeam?: (text: string) => void;
   onDeleteMessage?: (agentId: string, messageId: string) => void;
   onRetryMessage?: (agentId: string, messageId: string) => void;
+  onOpenWalkthrough?: () => void;
+  onOpenSettings?: () => void;
   onSelectModel: (agentId: string, model: string) => void;
   onSelectPermissions: (agentId: string, mode: string) => void;
   onForkSession: (agentId: string) => void;
@@ -51,6 +53,8 @@ export const GridContainer: React.FC<GridContainerProps> = ({
   onBroadcastTeam,
   onDeleteMessage,
   onRetryMessage,
+  onOpenWalkthrough,
+  onOpenSettings,
   onSelectModel,
   onSelectPermissions,
   onForkSession,
@@ -127,6 +131,8 @@ export const GridContainer: React.FC<GridContainerProps> = ({
           onBroadcastTeam={onBroadcastTeam}
           onDeleteMessage={(msgId) => onDeleteMessage?.(agent.id, msgId)}
           onRetryMessage={(msgId) => onRetryMessage?.(agent.id, msgId)}
+          onOpenWalkthrough={onOpenWalkthrough}
+          onOpenSettings={onOpenSettings}
           onSelectModel={(model) => onSelectModel(agent.id, model)}
           onSelectPermissions={(mode) => onSelectPermissions(agent.id, mode)}
           onFork={() => onForkSession(agent.id)}

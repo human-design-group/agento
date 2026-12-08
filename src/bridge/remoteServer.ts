@@ -10,6 +10,7 @@ export interface RemoteServerOptions {
   onClientMessage?: (msg: any) => void;
   onA2aSend?: (to: string, task: string, from?: string) => Promise<any>;
   onA2aListAgents?: () => any[];
+  onOAuthCallback?: (code: string, state: string) => Promise<{ ok: boolean; message: string }>;
 }
 
 export class RemoteControlServer {
@@ -21,6 +22,7 @@ export class RemoteControlServer {
   private onClientMessage?: (msg: any) => void;
   private onA2aSend?: (to: string, task: string, from?: string) => Promise<any>;
   private onA2aListAgents?: () => any[];
+  private onOAuthCallback?: (code: string, state: string) => Promise<{ ok: boolean; message: string }>;
   private connectedSockets: Set<WebSocket> = new Set();
 
   constructor(options: RemoteServerOptions) {
@@ -29,6 +31,7 @@ export class RemoteControlServer {
     this.onClientMessage = options.onClientMessage;
     this.onA2aSend = options.onA2aSend;
     this.onA2aListAgents = options.onA2aListAgents;
+    this.onOAuthCallback = options.onOAuthCallback;
     this.shareCode = this.generateShareCode();
   }
 
@@ -154,6 +157,28 @@ export class RemoteControlServer {
         res.end(fs.readFileSync(filePath));
         return;
       }
+    }
+
+    // OpenRouter OAuth PKCE callback
+    if (urlPath === '/oauth/openrouter/callback' && req.method === 'GET') {
+      const fullUrl = new URL(req.url || '/', `http://127.0.0.1:${this.port}`);
+      const code = fullUrl.searchParams.get('code') || '';
+      const state = fullUrl.searchParams.get('state') || '';
+      if (this.onOAuthCallback) {
+        this.onOAuthCallback(code, state)
+          .then((result) => {
+            res.writeHead(result.ok ? 200 : 400, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(`<!doctype html><html><body style="background:#0a141c;color:#f5fcff;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;"><div style="text-align:center;max-width:420px;padding:32px;border:1px solid #1e2d3d;border-radius:12px;background:#0f1d24;"><h2 style="margin:0 0 12px;color:${result.ok ? '#4ade80' : '#f87171'};">${result.ok ? 'Signed in to Agento!' : 'OAuth Sign-In Failed'}</h2><p style="color:#94a3b8;font-size:14px;line-height:1.5;">${result.message}</p><p style="color:#64748b;font-size:12px;margin-top:16px;">You can close this tab and return to Cursor / VS Code.</p></div></body></html>`);
+          })
+          .catch((err: any) => {
+            res.writeHead(500, { 'Content-Type': 'text/html; charset=utf-8' });
+            res.end(`<html><body>OAuth error: ${err?.message || 'Unknown error'}</body></html>`);
+          });
+      } else {
+        res.writeHead(503);
+        res.end('OAuth handler not registered');
+      }
+      return;
     }
 
     // Health / info endpoint

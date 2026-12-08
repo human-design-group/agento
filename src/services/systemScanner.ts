@@ -13,6 +13,9 @@ export interface DetectedCli {
   installed: boolean;
   path?: string;
   version?: string;
+  supportsOAuth?: boolean;
+  authNote?: string;
+  installHint?: string;
 }
 
 export interface DetectedGateway {
@@ -49,44 +52,119 @@ export class SystemScanner {
   }
 
   public scanClis(): DetectedCli[] {
-    const candidates = [
-      { id: 'hermes', name: 'Hermes Agent CLI', executable: 'hermes' },
-      { id: 'cursor', name: 'Cursor Agent / IDE', executable: 'cursor' },
-      { id: 'antigravity', name: 'AntiGravity Engine', executable: 'agy' },
-      { id: 'ollama', name: 'Ollama Local LLM', executable: 'ollama' },
-      { id: 'opencode', name: 'OpenCode CLI', executable: 'opencode' },
-      { id: 'openclaw', name: 'OpenClaw Engine', executable: 'openclaw' },
-      { id: 'claude', name: 'Claude Code CLI', executable: 'claude' },
-      { id: 'gh', name: 'GitHub CLI', executable: 'gh' },
-      { id: 'git', name: 'Git Version Control', executable: 'git' },
+    const candidates: {
+      id: string;
+      name: string;
+      executable: string;
+      altExecutables?: string[];
+      supportsOAuth?: boolean;
+      authNote?: string;
+      installHint?: string;
+    }[] = [
+      {
+        id: 'claude',
+        name: 'Claude Code CLI',
+        executable: 'claude',
+        supportsOAuth: true,
+        authNote: 'Uses Claude Pro/Max or Console OAuth',
+        installHint: 'npm i -g @anthropic-ai/claude-code',
+      },
+      {
+        id: 'codex',
+        name: 'OpenAI Codex CLI',
+        executable: 'codex',
+        supportsOAuth: true,
+        authNote: 'Uses ChatGPT / OpenAI OAuth',
+        installHint: 'npm i -g @openai/codex',
+      },
+      {
+        id: 'gemini-cli',
+        name: 'Gemini CLI',
+        executable: 'gemini',
+        supportsOAuth: true,
+        authNote: 'Uses Google Account OAuth (free tier available)',
+        installHint: 'npm i -g @google/gemini-cli',
+      },
+      {
+        id: 'cursor-agent',
+        name: 'Cursor Agent CLI',
+        executable: 'cursor-agent',
+        altExecutables: ['agent'],
+        supportsOAuth: true,
+        authNote: 'Uses Cursor subscription OAuth',
+        installHint: 'curl https://cursor.com/install -fsS | bash',
+      },
+      {
+        id: 'opencode',
+        name: 'OpenCode CLI',
+        executable: 'opencode',
+        supportsOAuth: true,
+        authNote: 'Supports GitHub Copilot, Claude & OpenAI OAuth',
+        installHint: 'npm i -g opencode-ai',
+      },
+      {
+        id: 'aider',
+        name: 'Aider CLI',
+        executable: 'aider',
+        supportsOAuth: false,
+        authNote: 'Git-native AI pair programmer',
+        installHint: 'pip install aider-chat',
+      },
+      {
+        id: 'ollama',
+        name: 'Ollama Local LLM',
+        executable: 'ollama',
+        supportsOAuth: false,
+        authNote: '100% local, zero API key required',
+        installHint: 'brew install ollama',
+      },
+      {
+        id: 'gh',
+        name: 'GitHub CLI',
+        executable: 'gh',
+        supportsOAuth: true,
+        authNote: 'GitHub OAuth for repos & PRs',
+        installHint: 'brew install gh',
+      },
+      {
+        id: 'git',
+        name: 'Git Version Control',
+        executable: 'git',
+        supportsOAuth: false,
+        installHint: 'xcode-select --install',
+      },
     ];
 
     const envPath = this.getAugmentedPath();
 
     return candidates.map((item) => {
-      // Check absolute standard paths first
-      const homeLocal = path.join(os.homedir(), '.local', 'bin', item.executable);
-      const usrLocal = path.join('/usr/local/bin', item.executable);
-      const homebrew = path.join('/opt/homebrew/bin', item.executable);
-
+      const execNames = [item.executable, ...(item.altExecutables || [])];
       let foundPath: string | undefined = undefined;
-      if (fs.existsSync(homeLocal)) foundPath = homeLocal;
-      else if (fs.existsSync(usrLocal)) foundPath = usrLocal;
-      else if (fs.existsSync(homebrew)) foundPath = homebrew;
 
-      if (!foundPath) {
-        try {
-          const res = execSync(`PATH="${envPath}" which ${item.executable}`, {
-            encoding: 'utf8',
-            stdio: ['ignore', 'pipe', 'ignore'],
-            timeout: 1000,
-          }).trim();
-          if (res && fs.existsSync(res)) {
-            foundPath = res;
+      for (const execName of execNames) {
+        const homeLocal = path.join(os.homedir(), '.local', 'bin', execName);
+        const usrLocal = path.join('/usr/local/bin', execName);
+        const homebrew = path.join('/opt/homebrew/bin', execName);
+
+        if (fs.existsSync(homeLocal)) foundPath = homeLocal;
+        else if (fs.existsSync(usrLocal)) foundPath = usrLocal;
+        else if (fs.existsSync(homebrew)) foundPath = homebrew;
+
+        if (!foundPath) {
+          try {
+            const res = execSync(`PATH="${envPath}" which ${execName}`, {
+              encoding: 'utf8',
+              stdio: ['ignore', 'pipe', 'ignore'],
+              timeout: 1000,
+            }).trim();
+            if (res && fs.existsSync(res)) {
+              foundPath = res;
+            }
+          } catch {
+            // not found
           }
-        } catch {
-          // not found
         }
+        if (foundPath) break;
       }
 
       return {
@@ -95,6 +173,9 @@ export class SystemScanner {
         executable: item.executable,
         installed: !!foundPath,
         path: foundPath,
+        supportsOAuth: item.supportsOAuth,
+        authNote: item.authNote,
+        installHint: item.installHint,
       };
     });
   }

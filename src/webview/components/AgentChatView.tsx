@@ -25,6 +25,8 @@ interface AgentChatViewProps {
   onBroadcastTeam?: (text: string) => void;
   onDeleteMessage?: (messageId: string) => void;
   onRetryMessage?: (messageId: string) => void;
+  onOpenWalkthrough?: () => void;
+  onOpenSettings?: () => void;
   onSelectModel: (model: string) => void;
   onSelectPermissions: (mode: string) => void;
   onFork?: () => void;
@@ -49,6 +51,8 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
   onBroadcastTeam,
   onDeleteMessage,
   onRetryMessage,
+  onOpenWalkthrough,
+  onOpenSettings,
   onSelectModel,
   onSelectPermissions,
   onFork,
@@ -245,6 +249,21 @@ export const AgentChatView: React.FC<AgentChatViewProps> = ({
               data-name={msg.sender === 'user' ? 'ai-chat-to-user-message' : 'ai-chat-to-chat-response'}
             >
               <div className="bubble-text">{msg.content}</div>
+
+              {msg.toolCalls?.some((tc) => tc.name === 'Setup Required') && (onOpenWalkthrough || onOpenSettings) && (
+                <div className="inline-setup-actions">
+                  {onOpenWalkthrough && (
+                    <button type="button" className="btn-recovery primary" onClick={onOpenWalkthrough}>
+                      Open Setup Wizard
+                    </button>
+                  )}
+                  {onOpenSettings && (
+                    <button type="button" className="btn-recovery" onClick={onOpenSettings}>
+                      Open Settings
+                    </button>
+                  )}
+                </div>
+              )}
 
               {/* Message Footer Meta (tokens, latency, icons) */}
               <div className="bubble-meta" data-name="message-stats">

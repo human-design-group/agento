@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   AgentConfig,
   AgentHarnessId,
+  CustomHarnessConfig,
   LayoutMode,
   SessionMode,
   TeamConfig,
@@ -653,6 +654,72 @@ export function useWorkbenchState() {
     });
   }, [vscode]);
 
+  const addCustomHarness = useCallback((harness: CustomHarnessConfig) => {
+    setState((prev) => {
+      const existing = prev.customHarnesses || [];
+      const next = [...existing.filter((h) => h.id !== harness.id), harness];
+      const newState = { ...prev, customHarnesses: next };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+  }, [vscode]);
+
+  const removeCustomHarness = useCallback((id: string) => {
+    setState((prev) => {
+      const next = (prev.customHarnesses || []).filter((h) => h.id !== id);
+      const newState = { ...prev, customHarnesses: next };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+  }, [vscode]);
+
+  const addCustomAgent = useCallback((name: string, role: string, harness: AgentHarnessId) => {
+    const cleanName = name.trim();
+    if (!cleanName) return;
+    const slug = cleanName.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `agent-${Date.now()}`;
+    const uniqueKey = `${slug}-${Date.now().toString(36).slice(-3)}`;
+    setState((prev) => {
+      const newAgent: AgentConfig = {
+        id: `agent-${uniqueKey}`,
+        key: uniqueKey,
+        name: cleanName,
+        runtime: harness || 'api',
+        harness: harness || 'api',
+        sessionName: `${uniqueKey}/session#1`,
+        sessionId: `ses-${uniqueKey}-1`,
+        status: 'online',
+        viewMode: 'chat',
+        selectedModel: prev.agents[0]?.selectedModel || 'anthropic/claude-3.5-sonnet',
+        permissionsMode: 'Autonomous',
+        gitStatus: prev.agents[0]?.gitStatus || {
+          workspace: 'workspace',
+          worktree: 'local',
+          branch: 'main',
+          modified: 0,
+          staged: 0,
+          untracked: 0,
+          divergence: 0,
+        },
+        messages: [
+          {
+            id: `${uniqueKey}-msg-1`,
+            sender: 'agent',
+            senderName: cleanName,
+            content: `${cleanName} (${role || 'Custom Agent'}) ready on harness [${harness || 'api'}].`,
+            timestamp: 'Ready',
+          },
+        ],
+      };
+      const newState = {
+        ...prev,
+        agents: [...prev.agents, newAgent],
+        panelSlots: [...prev.panelSlots, uniqueKey],
+      };
+      vscode.postMessage({ type: 'SAVE_STATE', payload: newState });
+      return newState;
+    });
+  }, [vscode]);
+
   const sendMessageToAgent = useCallback((agentId: string, text: string, attachments?: any[]) => {
     if (!text.trim()) return;
 
@@ -662,6 +729,7 @@ export function useWorkbenchState() {
     let targetAgentId = agentId;
     let targetModel: string | undefined;
     let targetHarness: AgentHarnessId | undefined;
+    let targetCustomHarness: CustomHarnessConfig | undefined;
     let dispatchText = text;
     let routedFromKey: string | undefined;
     let historyPayload: { role: 'user' | 'assistant'; content: string }[] = [];
@@ -690,6 +758,7 @@ export function useWorkbenchState() {
         targetAgentId = mentionedAgent.id;
         targetModel = mentionedAgent.selectedModel;
         targetHarness = mentionedAgent.harness;
+        targetCustomHarness = (prev.customHarnesses || []).find((h) => h.id === targetHarness);
         dispatchText = mentionMatch![2].trim();
         routedFromKey = sourceAgent.key;
         historyPayload = buildHistory(mentionedAgent.messages);
@@ -731,6 +800,7 @@ export function useWorkbenchState() {
 
       targetModel = sourceAgent?.selectedModel;
       targetHarness = sourceAgent?.harness;
+      targetCustomHarness = (prev.customHarnesses || []).find((h) => h.id === targetHarness);
       historyPayload = sourceAgent ? buildHistory(sourceAgent.messages) : [];
       const userMsg = {
         id: `usr-${Date.now()}`,
@@ -758,6 +828,7 @@ export function useWorkbenchState() {
         text: dispatchText,
         model: targetModel,
         harness: targetHarness,
+        customHarness: targetCustomHarness,
         attachments,
         routedFrom: routedFromKey,
         history: historyPayload,
@@ -1021,6 +1092,10 @@ export function useWorkbenchState() {
     setAgentModel,
     setAgentPermissions,
     setAgentHarness,
+    customHarnesses: state.customHarnesses || [],
+    addCustomHarness,
+    removeCustomHarness,
+    addCustomAgent,
     sendMessageToAgent,
     forkSession,
     newSession,

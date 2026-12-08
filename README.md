@@ -12,22 +12,22 @@ Run parallel specialized AI agents side-by-side (`Architect`, `Developer`, `Revi
 
 ## Quick Start: Installing the Public Beta VSIX
 
-1. Download **`agento-0.1.0-beta.2.vsix`** from the [GitHub Releases](https://github.com/human-design-group/agento/releases) page.
+1. Download **`agento-0.1.0-beta.3.vsix`** from the [GitHub Releases](https://github.com/human-design-group/agento/releases) page.
 2. Install into Cursor or VS Code:
 
 ### Option A: From Cursor / VS Code UI
 1. Open the **Extensions** view (`Cmd+Shift+X` on macOS / `Ctrl+Shift+X` on Windows & Linux).
 2. Click the **`...`** (More Actions) menu at the top-right of the Extensions sidebar.
-3. Select **Install from VSIX...** and choose `agento-0.1.0-beta.2.vsix`.
+3. Select **Install from VSIX...** and choose `agento-0.1.0-beta.3.vsix`.
 4. Run **Developer: Reload Window** (`Cmd+R` / `Ctrl+R`).
 
 ### Option B: From Terminal / PowerShell
 ```bash
 # Cursor:
-cursor --install-extension agento-0.1.0-beta.2.vsix --force
+cursor --install-extension agento-0.1.0-beta.3.vsix --force
 
 # VS Code:
-code --install-extension agento-0.1.0-beta.2.vsix --force
+code --install-extension agento-0.1.0-beta.3.vsix --force
 ```
 
 ---

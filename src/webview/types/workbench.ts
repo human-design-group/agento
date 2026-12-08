@@ -54,8 +54,24 @@ export type AgentHarnessId =
   | 'gemini-cli'
   | 'cursor-agent'
   | 'opencode'
+  | 'hermes'
+  | 'openclaw'
+  | 'antigravity'
+  | 'cline'
   | 'aider'
-  | 'ollama';
+  | 'ollama'
+  | string;
+
+export interface CustomHarnessConfig {
+  id: string;
+  name: string;
+  kind: 'cli' | 'http';
+  command?: string;
+  argsTemplate?: string;
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string;
+}
 
 export interface AgentConfig {
   id: string;
@@ -102,6 +118,7 @@ export interface WorkbenchState {
   remoteInfo?: RemoteShareInfo;
   isOnboarded?: boolean;
   settings?: AgentoSettings;
+  customHarnesses?: CustomHarnessConfig[];
 }
 
 export type WebviewToHostMessage =
@@ -111,7 +128,7 @@ export type WebviewToHostMessage =
   | { type: 'CHECK_DIAGNOSTICS' }
   | { type: 'REFRESH_MCP_SERVERS' }
   | { type: 'LOG'; payload: { level: 'info' | 'warn' | 'error'; message: string } }
-  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; harness?: AgentHarnessId; attachments?: any[]; routedFrom?: string; history?: { role: 'user' | 'assistant'; content: string }[] } }
+  | { type: 'SEND_AGENT_MESSAGE'; payload: { agentId: string; text: string; model?: string; harness?: AgentHarnessId; customHarness?: CustomHarnessConfig; attachments?: any[]; routedFrom?: string; history?: { role: 'user' | 'assistant'; content: string }[] } }
   | { type: 'BROADCAST_MESSAGE'; payload: { text: string; targetAgentIds: string[] } }
   | { type: 'FORK_SESSION'; payload: { agentId: string } }
   | { type: 'NEW_SESSION'; payload: { agentId: string } }

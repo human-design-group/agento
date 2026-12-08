@@ -28,7 +28,7 @@ import {
   AlertCircle
 } from 'lucide-react';
 import { AgentoSettings, DEFAULT_SETTINGS } from '../types/settings';
-import { AgentConfig, AgentHarnessId, DiagnosticCheckResult, LayoutMode, SessionMode, ProviderConfig, ProviderTestResult, ProviderType } from '../types/workbench';
+import { AgentConfig, AgentHarnessId, CustomHarnessConfig, DiagnosticCheckResult, LayoutMode, SessionMode, ProviderConfig, ProviderTestResult, ProviderType } from '../types/workbench';
 import { AgentoLogo } from './AgentoLogo';
 
 interface SettingsModalProps {
@@ -50,6 +50,10 @@ interface SettingsModalProps {
   onSignOutProvider?: () => void;
   onLaunchCliLogin?: (cliId: string) => void;
   onSetAgentHarness?: (agentId: string, harness: AgentHarnessId) => void;
+  customHarnesses?: CustomHarnessConfig[];
+  onAddCustomHarness?: (harness: CustomHarnessConfig) => void;
+  onRemoveCustomHarness?: (id: string) => void;
+  onAddCustomAgent?: (name: string, role: string, harness: AgentHarnessId) => void;
   onTestProvider?: (config: ProviderConfig) => void;
   onSaveProvider?: (config: ProviderConfig) => void;
 }
@@ -75,6 +79,10 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   onSignOutProvider,
   onLaunchCliLogin,
   onSetAgentHarness,
+  customHarnesses = [],
+  onAddCustomHarness,
+  onRemoveCustomHarness,
+  onAddCustomAgent,
   onTestProvider,
   onSaveProvider,
 }) => {
@@ -93,6 +101,15 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
   );
   const [providerApiKey, setProviderApiKey] = useState<string>(providerConfig?.apiKey || '');
   const [showProviderKey, setShowProviderKey] = useState<boolean>(false);
+  const [newHarnessName, setNewHarnessName] = useState('');
+  const [newHarnessKind, setNewHarnessKind] = useState<'cli' | 'http'>('cli');
+  const [newHarnessCmd, setNewHarnessCmd] = useState('');
+  const [newHarnessArgs, setNewHarnessArgs] = useState('{prompt}');
+  const [newHarnessUrl, setNewHarnessUrl] = useState('http://127.0.0.1:8080/v1');
+  const [newHarnessModel, setNewHarnessModel] = useState('local-model');
+  const [newAgentName, setNewAgentName] = useState('');
+  const [newAgentRole, setNewAgentRole] = useState('Custom Specialist');
+  const [newAgentHarness, setNewAgentHarness] = useState<AgentHarnessId>('api');
 
   React.useEffect(() => {
     if (providerConfig) {
@@ -398,11 +415,20 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                             >
                               <option value="api">Cloud / OAuth / Local API ({providerType.toUpperCase()})</option>
                               <option value="claude">Claude Code CLI (claude)</option>
-                              <option value="codex">OpenAI Codex CLI (codex)</option>
+                              <option value="codex">ChatGPT / OpenAI Codex CLI (codex)</option>
                               <option value="gemini-cli">Gemini CLI (gemini)</option>
                               <option value="cursor-agent">Cursor Agent CLI (cursor-agent)</option>
                               <option value="opencode">OpenCode CLI (opencode)</option>
+                              <option value="hermes">Hermes Agent CLI (hermes)</option>
+                              <option value="openclaw">OpenClaw CLI (openclaw)</option>
+                              <option value="antigravity">AntiGravity CLI (agy)</option>
+                              <option value="cline">Cline CLI (cline)</option>
                               <option value="aider">Aider CLI (aider)</option>
+                              {customHarnesses.map((ch) => (
+                                <option key={ch.id} value={ch.id}>
+                                  Custom: {ch.name} ({ch.kind})
+                                </option>
+                              ))}
                             </select>
                           </div>
                         </div>
@@ -419,10 +445,14 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                       ? systemScanReport.clis
                       : [
                           { id: 'claude', name: 'Claude Code CLI', executable: 'claude', installed: false, supportsOAuth: true, installHint: 'npm i -g @anthropic-ai/claude-code' },
-                          { id: 'codex', name: 'OpenAI Codex CLI', executable: 'codex', installed: false, supportsOAuth: true, installHint: 'npm i -g @openai/codex' },
+                          { id: 'codex', name: 'ChatGPT / OpenAI Codex CLI', executable: 'codex', installed: false, supportsOAuth: true, installHint: 'npm i -g @openai/codex' },
                           { id: 'gemini-cli', name: 'Gemini CLI', executable: 'gemini', installed: false, supportsOAuth: true, installHint: 'npm i -g @google/gemini-cli' },
                           { id: 'cursor-agent', name: 'Cursor Agent CLI', executable: 'cursor-agent', installed: false, supportsOAuth: true, installHint: 'curl https://cursor.com/install -fsS | bash' },
                           { id: 'opencode', name: 'OpenCode CLI', executable: 'opencode', installed: false, supportsOAuth: true, installHint: 'npm i -g opencode-ai' },
+                          { id: 'hermes', name: 'Hermes Agent CLI', executable: 'hermes', installed: false, supportsOAuth: true, installHint: 'pip install hermes-agent' },
+                          { id: 'openclaw', name: 'OpenClaw CLI', executable: 'openclaw', installed: false, supportsOAuth: true, installHint: 'npm i -g openclaw' },
+                          { id: 'antigravity', name: 'AntiGravity CLI', executable: 'agy', installed: false, supportsOAuth: true, installHint: 'Install AntiGravity IDE CLI' },
+                          { id: 'cline', name: 'Cline CLI', executable: 'cline', installed: false, supportsOAuth: true, installHint: 'npm i -g cline' },
                           { id: 'aider', name: 'Aider CLI', executable: 'aider', installed: false, supportsOAuth: false, installHint: 'pip install aider-chat' },
                           { id: 'ollama', name: 'Ollama Local LLM', executable: 'ollama', installed: false, supportsOAuth: false, installHint: 'brew install ollama' },
                         ]
@@ -450,6 +480,173 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({
                     ))}
                   </div>
                 </div>
+
+                {/* Custom / Local Harnesses */}
+                {onAddCustomHarness && (
+                  <div className="setting-group">
+                    <label className="setting-label">Custom / Local CLI Harnesses &amp; Endpoints</label>
+                    <span className="setting-help">Add any CLI binary not on the list or a custom local/remote OpenAI-compatible HTTP endpoint.</span>
+
+                    {customHarnesses.length > 0 && (
+                      <div className="cli-harness-grid" style={{ marginBottom: '10px' }}>
+                        {customHarnesses.map((ch) => (
+                          <div key={ch.id} className="cli-harness-card installed">
+                            <div className="cli-harness-top">
+                              <span className="cli-harness-name">{ch.name}</span>
+                              {onRemoveCustomHarness && (
+                                <button type="button" className="btn-recovery" onClick={() => onRemoveCustomHarness(ch.id)}>
+                                  Remove
+                                </button>
+                              )}
+                            </div>
+                            <div className="cli-harness-meta">
+                              {ch.kind === 'cli' ? `${ch.command} ${ch.argsTemplate || '{prompt}'}` : `${ch.baseUrl} (${ch.model || 'local-model'})`}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="step-card-box" style={{ background: 'rgba(10, 20, 28, 0.55)', padding: '12px' }}>
+                      <div className="flex flex-wrap gap-2 mb-2">
+                        <input
+                          type="text"
+                          placeholder="Harness Name (e.g. Goose CLI)"
+                          value={newHarnessName}
+                          onChange={(e) => setNewHarnessName(e.target.value)}
+                          className="settings-input small"
+                          style={{ flex: 1, minWidth: '150px' }}
+                        />
+                        <select
+                          value={newHarnessKind}
+                          onChange={(e) => setNewHarnessKind(e.target.value as 'cli' | 'http')}
+                          className="settings-select"
+                          style={{ width: '190px' }}
+                        >
+                          <option value="cli">Local CLI Binary</option>
+                          <option value="http">Local / Remote HTTP Endpoint</option>
+                        </select>
+                      </div>
+                      {newHarnessKind === 'cli' ? (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          <input
+                            type="text"
+                            placeholder="Binary / Command (e.g. goose)"
+                            value={newHarnessCmd}
+                            onChange={(e) => setNewHarnessCmd(e.target.value)}
+                            className="settings-input small"
+                            style={{ flex: 1 }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Args template (e.g. run --text {prompt})"
+                            value={newHarnessArgs}
+                            onChange={(e) => setNewHarnessArgs(e.target.value)}
+                            className="settings-input small"
+                            style={{ flex: 1 }}
+                          />
+                        </div>
+                      ) : (
+                        <div className="flex flex-wrap gap-2 mb-2">
+                          <input
+                            type="text"
+                            placeholder="Base URL (e.g. http://127.0.0.1:8080/v1)"
+                            value={newHarnessUrl}
+                            onChange={(e) => setNewHarnessUrl(e.target.value)}
+                            className="settings-input small"
+                            style={{ flex: 1 }}
+                          />
+                          <input
+                            type="text"
+                            placeholder="Model ID"
+                            value={newHarnessModel}
+                            onChange={(e) => setNewHarnessModel(e.target.value)}
+                            className="settings-input small"
+                            style={{ width: '160px' }}
+                          />
+                        </div>
+                      )}
+                      <button
+                        type="button"
+                        className="btn-recovery primary"
+                        onClick={() => {
+                          if (!newHarnessName.trim()) return;
+                          onAddCustomHarness({
+                            id: `custom-${newHarnessName.trim().toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+                            name: newHarnessName.trim(),
+                            kind: newHarnessKind,
+                            command: newHarnessKind === 'cli' ? newHarnessCmd.trim() : undefined,
+                            argsTemplate: newHarnessKind === 'cli' ? newHarnessArgs.trim() || '{prompt}' : undefined,
+                            baseUrl: newHarnessKind === 'http' ? newHarnessUrl.trim() : undefined,
+                            model: newHarnessKind === 'http' ? newHarnessModel.trim() : undefined,
+                          });
+                          setNewHarnessName('');
+                          setNewHarnessCmd('');
+                        }}
+                      >
+                        + Add Custom Harness
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Add Custom Agent Panel */}
+                {onAddCustomAgent && (
+                  <div className="setting-group">
+                    <label className="setting-label">Add Custom Agent Panel</label>
+                    <span className="setting-help">Create a new specialized agent panel and mount it directly to the workbench.</span>
+                    <div className="flex flex-wrap gap-2">
+                      <input
+                        type="text"
+                        placeholder="Agent Name (e.g. Security Auditor)"
+                        value={newAgentName}
+                        onChange={(e) => setNewAgentName(e.target.value)}
+                        className="settings-input small"
+                        style={{ flex: 1, minWidth: '160px' }}
+                      />
+                      <input
+                        type="text"
+                        placeholder="Role"
+                        value={newAgentRole}
+                        onChange={(e) => setNewAgentRole(e.target.value)}
+                        className="settings-input small"
+                        style={{ width: '150px' }}
+                      />
+                      <select
+                        value={newAgentHarness}
+                        onChange={(e) => setNewAgentHarness(e.target.value as AgentHarnessId)}
+                        className="settings-select"
+                        style={{ width: '170px' }}
+                      >
+                        <option value="api">API / OAuth</option>
+                        <option value="claude">Claude Code CLI</option>
+                        <option value="codex">ChatGPT / Codex CLI</option>
+                        <option value="gemini-cli">Gemini CLI</option>
+                        <option value="cursor-agent">Cursor Agent CLI</option>
+                        <option value="opencode">OpenCode CLI</option>
+                        <option value="hermes">Hermes CLI</option>
+                        <option value="openclaw">OpenClaw CLI</option>
+                        <option value="antigravity">AntiGravity CLI</option>
+                        <option value="cline">Cline CLI</option>
+                        <option value="aider">Aider CLI</option>
+                        {customHarnesses.map((ch) => (
+                          <option key={ch.id} value={ch.id}>Custom: {ch.name}</option>
+                        ))}
+                      </select>
+                      <button
+                        type="button"
+                        className="btn-recovery primary"
+                        onClick={() => {
+                          if (!newAgentName.trim()) return;
+                          onAddCustomAgent(newAgentName.trim(), newAgentRole.trim() || 'Custom Agent', newAgentHarness);
+                          setNewAgentName('');
+                        }}
+                      >
+                        + Add Agent
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 <div className="setting-group">
                   <label className="setting-label">Agent Step Timeout (Seconds)</label>

@@ -350,15 +350,21 @@ export function activate(context: vscode.ExtensionContext) {
       async (message: WebviewToHostMessage) => {
         switch (message.type) {
           case 'SEND_AGENT_MESSAGE': {
-            const { agentId, text, model, harness, history } = message.payload;
+            const { agentId, text, model, harness, customHarness, history } = message.payload;
             const teamContext = getTeamExecutionContext();
             const cwd = getWorkspaceRoots()[0] || undefined;
+            const savedCustom =
+              customHarness ||
+              context.workspaceState
+                .get<WorkbenchState>(STATE_STORAGE_KEY)
+                ?.customHarnesses?.find((h) => h.id === harness);
             agentBackend
               .executeMessage(agentId, text, model, 0, {
                 teamContext,
                 onDelegation: emitDelegationEvent,
                 history,
                 harness,
+                customHarness: savedCustom,
                 cwd,
               })
               .then((res) => {
@@ -557,6 +563,10 @@ export function activate(context: vscode.ExtensionContext) {
               'gemini-cli': 'gemini',
               'cursor-agent': 'cursor-agent login',
               opencode: 'opencode auth login',
+              hermes: 'hermes login',
+              openclaw: 'openclaw login',
+              antigravity: 'agy login',
+              cline: 'cline auth',
               gh: 'gh auth login',
             };
             const cmd = loginCmdMap[message.payload.cliId];
@@ -852,9 +862,6 @@ function getWebviewContent(context: vscode.ExtensionContext, webview: vscode.Web
   const cssUri = webview.asWebviewUri(
     vscode.Uri.file(path.join(context.extensionPath, 'dist', 'webview.css'))
   );
-  const bgUri = webview.asWebviewUri(
-    vscode.Uri.file(path.join(context.extensionPath, 'media', 'agento-damask-bg.png'))
-  );
 
   const nonce = getNonce();
 
@@ -867,7 +874,7 @@ function getWebviewContent(context: vscode.ExtensionContext, webview: vscode.Web
   <link href="${cssUri}" rel="stylesheet">
   <style>
     :root {
-      --bg-damask-image: url('${bgUri}');
+      --agento-canvas-bg: var(--vscode-editor-background, #0d1117);
     }
     html, body {
       margin: 0 !important;
@@ -875,7 +882,7 @@ function getWebviewContent(context: vscode.ExtensionContext, webview: vscode.Web
       width: 100% !important;
       height: 100% !important;
       overflow: hidden !important;
-      background-color: #080f12 !important;
+      background-color: var(--agento-canvas-bg) !important;
     }
     #root {
       margin: 0 !important;

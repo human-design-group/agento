@@ -124,6 +124,17 @@ export const ControlBar: React.FC<ControlBarProps> = ({
                     </button>
                   );
                 })}
+                <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: '4px', paddingTop: '4px' }}>
+                  <button
+                    className="dropdown-item"
+                    onClick={() => {
+                      setIsAddAgentDropdownOpen(false);
+                      onOpenSettings();
+                    }}
+                  >
+                    <span className="text-cyan">+ Add Custom Agent / CLI...</span>
+                  </button>
+                </div>
               </div>
             )}
           </div>

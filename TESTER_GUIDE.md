@@ -1,6 +1,6 @@
 # Agento — Public Beta Tester Guide (macOS, Windows & Linux)
 
-Welcome to the **Agento** (`v0.1.0-beta.2`) public beta by **Human Design Group**.
+Welcome to the **Agento** (`v0.1.0-beta.3`) public beta by **Human Design Group**.
 
 ---
 
@@ -12,17 +12,17 @@ Welcome to the **Agento** (`v0.1.0-beta.2`) public beta by **Human Design Group*
 
 ## 2. Installation
 
-Download **`agento-0.1.0-beta.2.vsix`** from [GitHub Releases](https://github.com/human-design-group/agento/releases).
+Download **`agento-0.1.0-beta.3.vsix`** from [GitHub Releases](https://github.com/human-design-group/agento/releases).
 
 ### Option A: Cursor / VS Code UI
 1. Press `Cmd+Shift+X` (macOS) or `Ctrl+Shift+X` (Windows/Linux) to open **Extensions**.
 2. Click **`...`** (top-right of Extensions panel) → **Install from VSIX...**.
-3. Select `agento-0.1.0-beta.2.vsix`.
+3. Select `agento-0.1.0-beta.3.vsix`.
 4. Run **Developer: Reload Window** (`Cmd+R` / `Ctrl+R`).
 
 ### Option B: Terminal / PowerShell
 ```bash
-cursor --install-extension agento-0.1.0-beta.2.vsix --force
+cursor --install-extension agento-0.1.0-beta.3.vsix --force
 ```
 
 ---

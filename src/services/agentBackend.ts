@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
 import { spawn, execSync } from 'child_process';
-import { AgentHarnessId, ProviderType as WebviewProviderType } from '../webview/types/workbench';
+import { AgentHarnessId, CustomHarnessConfig, ProviderType as WebviewProviderType } from '../webview/types/workbench';
 
 export interface DiscoveredAgent {
   key: string;
@@ -62,6 +62,7 @@ export interface ExecuteMessageOptions {
   onDelegation?: (event: DelegationEvent) => void;
   history?: ChatHistoryTurn[];
   harness?: AgentHarnessId;
+  customHarness?: CustomHarnessConfig;
   cwd?: string;
 }
 
@@ -476,6 +477,10 @@ export class AgentBackend {
       }
     }
 
+    if (options?.customHarness && depth === 0) {
+      return this.runCustomHarness(options.customHarness, cleanKey, prompt, systemPrompt, options.cwd, startTime, depth, options);
+    }
+
     if (options?.harness && options.harness !== 'api' && options.harness !== 'ollama' && depth === 0) {
       return this.runCliHarness(options.harness, prompt, systemPrompt, options.cwd, startTime);
     }
@@ -556,7 +561,7 @@ export class AgentBackend {
       codex: {
         bins: ['codex'],
         args: (p) => ['exec', p],
-        label: 'OpenAI Codex CLI',
+        label: 'ChatGPT / OpenAI Codex CLI',
       },
       'gemini-cli': {
         bins: ['gemini'],
@@ -572,6 +577,26 @@ export class AgentBackend {
         bins: ['opencode'],
         args: (p) => ['run', p],
         label: 'OpenCode CLI',
+      },
+      hermes: {
+        bins: ['hermes'],
+        args: (p) => ['chat', '-q', p, '--oneshot', '-Q'],
+        label: 'Hermes Agent CLI',
+      },
+      openclaw: {
+        bins: ['openclaw'],
+        args: (p) => ['agent', '--message', p],
+        label: 'OpenClaw CLI',
+      },
+      antigravity: {
+        bins: ['agy'],
+        args: (p) => ['chat', '-p', p],
+        label: 'AntiGravity CLI',
+      },
+      cline: {
+        bins: ['cline'],
+        args: (p) => ['-p', p],
+        label: 'Cline CLI',
       },
       aider: {
         bins: ['aider'],
@@ -662,6 +687,145 @@ export class AgentBackend {
         resolve({
           content: `Failed to launch ${spec.label}: ${err.message}`,
           toolCalls: [{ name: 'Setup Required', status: 'error', summary: err.message }],
+          tokens: 0,
+          latencyMs: Date.now() - startTime,
+        });
+      });
+    });
+  }
+
+  public tokenizeCustomArgs(template: string, prompt: string): string[] {
+    const tokens: string[] = [];
+    const regex = /"([^"]*)"|'([^']*)'|(\S+)/g;
+    let match: RegExpExecArray | null;
+    let replaced = false;
+    while ((match = regex.exec(template)) !== null) {
+      const raw = match[1] ?? match[2] ?? match[3] ?? '';
+      if (raw.includes('{prompt}')) {
+        tokens.push(raw.replace(/\{prompt\}/g, prompt));
+        replaced = true;
+      } else {
+        tokens.push(raw);
+      }
+    }
+    if (!replaced) {
+      tokens.push(prompt);
+    }
+    return tokens;
+  }
+
+  private async runCustomHarness(
+    custom: CustomHarnessConfig,
+    agentKey: string,
+    prompt: string,
+    systemPrompt: string,
+    cwd: string | undefined,
+    startTime: number,
+    depth: number,
+    options?: ExecuteMessageOptions
+  ): Promise<AgentExecutionResult> {
+    if (custom.kind === 'http') {
+      if (!custom.baseUrl) {
+        return {
+          content: `Custom endpoint "${custom.name}" is missing a Base URL.`,
+          toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Missing Base URL' }],
+          tokens: 0,
+          latencyMs: Date.now() - startTime,
+        };
+      }
+      return this.queryOpenAICompatible(
+        {
+          type: 'custom',
+          baseUrl: custom.baseUrl,
+          apiKey: custom.apiKey,
+          defaultModel: custom.model || 'local-model',
+        },
+        agentKey,
+        systemPrompt,
+        prompt,
+        custom.model || 'local-model',
+        startTime,
+        depth,
+        options
+      );
+    }
+
+    const cmd = custom.command?.trim();
+    if (!cmd) {
+      return {
+        content: `Custom CLI harness "${custom.name}" is missing a command path.`,
+        toolCalls: [{ name: 'Setup Required', status: 'error', summary: 'Missing CLI command' }],
+        tokens: 0,
+        latencyMs: Date.now() - startTime,
+      };
+    }
+
+    const binPath = path.isAbsolute(cmd) ? (fs.existsSync(cmd) ? cmd : null) : this.findCliBinary([cmd]);
+    if (!binPath) {
+      return {
+        content: `Custom CLI "${cmd}" was not found on PATH.`,
+        toolCalls: [{ name: 'Setup Required', status: 'error', summary: `${cmd} not found` }],
+        tokens: 0,
+        latencyMs: Date.now() - startTime,
+      };
+    }
+
+    const combinedPrompt = `${systemPrompt}\n\nUser request:\n${prompt}`;
+    const args = this.tokenizeCustomArgs(custom.argsTemplate || '{prompt}', combinedPrompt);
+
+    return new Promise((resolve) => {
+      let finished = false;
+      const proc = spawn(binPath, args, {
+        cwd: cwd && fs.existsSync(cwd) ? cwd : os.homedir(),
+        env: this.getAugmentedEnv(),
+        shell: false,
+      });
+      let stdout = '';
+      let stderr = '';
+      const timer = setTimeout(() => {
+        if (!finished) {
+          finished = true;
+          proc.kill('SIGTERM');
+          resolve({
+            content: `${custom.name} timed out after 90s.`,
+            toolCalls: [{ name: custom.name, status: 'error', summary: 'Timed out' }],
+            tokens: 0,
+            latencyMs: Date.now() - startTime,
+          });
+        }
+      }, 90000);
+      proc.stdout.on('data', (d) => (stdout += d.toString()));
+      proc.stderr.on('data', (d) => (stderr += d.toString()));
+      proc.on('close', (code) => {
+        clearTimeout(timer);
+        if (finished) return;
+        finished = true;
+        const cleanOut = stdout.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '').trim();
+        const cleanErr = stderr.replace(/\x1B\[[0-9;]*[a-zA-Z]/g, '').trim();
+        if (code === 0 && cleanOut) {
+          resolve({
+            content: cleanOut,
+            thinking: `Executed via custom CLI "${custom.name}" (${path.basename(binPath)}).`,
+            toolCalls: [{ name: custom.name, status: 'done', summary: 'Custom CLI complete' }],
+            tokens: Math.ceil(cleanOut.length / 4),
+            latencyMs: Date.now() - startTime,
+          });
+        } else {
+          resolve({
+            content: `${custom.name} exited with code ${code}${cleanErr ? `: ${cleanErr.slice(0, 300)}` : ''}.`,
+            toolCalls: [{ name: custom.name, status: 'error', summary: `Exit ${code}` }],
+            tokens: 0,
+            latencyMs: Date.now() - startTime,
+          });
+        }
+      });
+      proc.on('error', (err) => {
+        clearTimeout(timer);
+        if (finished) return;
+        finished = true;
+        resolve({
+          content: `Failed to launch ${custom.name}: ${err.message}`,
+          toolCalls: [{ name: custom.name, status: 'error', summary: err.message }],
           tokens: 0,
           latencyMs: Date.now() - startTime,
         });

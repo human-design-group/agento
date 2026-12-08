@@ -38,6 +38,10 @@ const App: React.FC = () => {
     setAgentModel,
     setAgentPermissions,
     setAgentHarness,
+    customHarnesses,
+    addCustomHarness,
+    removeCustomHarness,
+    addCustomAgent,
     sendMessageToAgent,
     forkSession,
     newSession,
@@ -159,6 +163,9 @@ const App: React.FC = () => {
           isOAuthPending={isOAuthPending}
           onStartOAuth={startOAuthLogin}
           onLaunchCliLogin={launchCliLogin}
+          customHarnesses={customHarnesses}
+          onAddCustomHarness={addCustomHarness}
+          onAddCustomAgent={addCustomAgent}
           onTestProvider={testProviderConnection}
           onSaveProvider={saveProviderConfig}
           onComplete={completeOnboarding}
@@ -186,6 +193,10 @@ const App: React.FC = () => {
           onSignOutProvider={signOutProvider}
           onLaunchCliLogin={launchCliLogin}
           onSetAgentHarness={setAgentHarness}
+          customHarnesses={customHarnesses}
+          onAddCustomHarness={addCustomHarness}
+          onRemoveCustomHarness={removeCustomHarness}
+          onAddCustomAgent={addCustomAgent}
           onTestProvider={testProviderConnection}
           onSaveProvider={saveProviderConfig}
         />
